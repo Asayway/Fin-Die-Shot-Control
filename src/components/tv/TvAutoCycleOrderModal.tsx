@@ -20,8 +20,20 @@ export interface TvAutoCycleConfig {
   mode: 'ALL_SEQUENTIAL' | 'CUSTOM_SELECTED' | 'RUNNING_ONLY';
 }
 
+export const TV_AUTOCYCLE_STORAGE_KEY = 'findie_tv_autocycle_config_v3';
+
+export const CANONICAL_TV_CYCLE_ORDER: ProductionLineId[] = [
+  'E1',
+  'E2',
+  'E3 SLIT',
+  'E3 WL+',
+  'E3 New Cor',
+  'E4',
+  'E5'
+];
+
 export const DEFAULT_TV_CYCLE_CONFIG: TvAutoCycleConfig = {
-  order: ['E1', 'E2', 'E3 SLIT', 'E3 WL+', 'E3 New Cor', 'E4', 'E5'],
+  order: [...CANONICAL_TV_CYCLE_ORDER],
   enabledLines: {
     'E1': true,
     'E2': true,
@@ -36,13 +48,32 @@ export const DEFAULT_TV_CYCLE_CONFIG: TvAutoCycleConfig = {
 
 export const getSavedAutoCycleConfig = (): TvAutoCycleConfig => {
   try {
-    const raw = localStorage.getItem('findie_tv_autocycle_config_v2');
+    // One-time cleanup of stale v1/v2 configs that could carry stuck RUNNING_ONLY or skipped orders
+    if (localStorage.getItem('findie_tv_autocycle_config_v2') !== null) {
+      localStorage.removeItem('findie_tv_autocycle_config_v2');
+    }
+    if (localStorage.getItem('findie_tv_autocycle_config_v1') !== null) {
+      localStorage.removeItem('findie_tv_autocycle_config_v1');
+    }
+
+    const raw = localStorage.getItem(TV_AUTOCYCLE_STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
       if (parsed && Array.isArray(parsed.order) && parsed.order.length > 0) {
-        const allLines: ProductionLineId[] = ['E1', 'E2', 'E3 SLIT', 'E3 WL+', 'E3 New Cor', 'E4', 'E5'];
-        const sanitizedOrder: ProductionLineId[] = parsed.order.filter((id: string): id is ProductionLineId => allLines.includes(id as any));
-        allLines.forEach(id => {
+        const mode: TvAutoCycleConfig['mode'] = parsed.mode || 'ALL_SEQUENTIAL';
+
+        if (mode === 'ALL_SEQUENTIAL') {
+          return {
+            order: [...CANONICAL_TV_CYCLE_ORDER],
+            enabledLines: { ...DEFAULT_TV_CYCLE_CONFIG.enabledLines },
+            mode: 'ALL_SEQUENTIAL'
+          };
+        }
+
+        const sanitizedOrder: ProductionLineId[] = parsed.order.filter((id: string): id is ProductionLineId =>
+          CANONICAL_TV_CYCLE_ORDER.includes(id as ProductionLineId)
+        );
+        CANONICAL_TV_CYCLE_ORDER.forEach(id => {
           if (!sanitizedOrder.includes(id)) {
             sanitizedOrder.push(id);
           }
@@ -61,19 +92,24 @@ export const getSavedAutoCycleConfig = (): TvAutoCycleConfig => {
         return {
           order: sanitizedOrder,
           enabledLines: sanitizedEnabled,
-          mode: parsed.mode || 'ALL_SEQUENTIAL'
+          mode
         };
       }
     }
   } catch (e) {
     console.error('Failed to parse saved auto cycle config', e);
   }
-  return DEFAULT_TV_CYCLE_CONFIG;
+  return {
+    order: [...CANONICAL_TV_CYCLE_ORDER],
+    enabledLines: { ...DEFAULT_TV_CYCLE_CONFIG.enabledLines },
+    mode: 'ALL_SEQUENTIAL'
+  };
 };
 
 export const saveAutoCycleConfig = (cfg: TvAutoCycleConfig) => {
   try {
-    localStorage.setItem('findie_tv_autocycle_config_v2', JSON.stringify(cfg));
+    localStorage.setItem(TV_AUTOCYCLE_STORAGE_KEY, JSON.stringify(cfg));
+    window.dispatchEvent(new CustomEvent('findie_tv_autocycle_updated', { detail: cfg }));
   } catch (e) {
     console.error('Failed to save auto cycle config', e);
   }
@@ -186,18 +222,13 @@ export const TvAutoCycleOrderModal: React.FC<TvAutoCycleOrderModalProps> = ({
     setLocalMode('RUNNING_ONLY');
   };
 
-  // Select all lines
+  // Select all lines (preserving custom order if reordered, otherwise ALL_SEQUENTIAL)
   const handleSelectAll = () => {
-    setLocalEnabled({
-      'E1': true,
-      'E2': true,
-      'E3 SLIT': true,
-      'E3 WL+': true,
-      'E3 New Cor': true,
-      'E4': true,
-      'E5': true
-    });
-    setLocalMode('ALL_SEQUENTIAL');
+    setLocalEnabled({ ...DEFAULT_TV_CYCLE_CONFIG.enabledLines });
+    const isCanonicalOrder =
+      localOrder.length === CANONICAL_TV_CYCLE_ORDER.length &&
+      localOrder.every((id, idx) => id === CANONICAL_TV_CYCLE_ORDER[idx]);
+    setLocalMode(isCanonicalOrder ? 'ALL_SEQUENTIAL' : 'CUSTOM_SELECTED');
   };
 
   // Deselect all lines
@@ -216,24 +247,34 @@ export const TvAutoCycleOrderModal: React.FC<TvAutoCycleOrderModalProps> = ({
 
   // Save changes
   const handleSave = () => {
-    const finalConfig: TvAutoCycleConfig = {
-      order: localOrder,
-      enabledLines: localEnabled,
-      mode: localMode
-    };
+    const finalConfig: TvAutoCycleConfig =
+      localMode === 'ALL_SEQUENTIAL'
+        ? {
+            order: [...CANONICAL_TV_CYCLE_ORDER],
+            enabledLines: { ...DEFAULT_TV_CYCLE_CONFIG.enabledLines },
+            mode: 'ALL_SEQUENTIAL'
+          }
+        : {
+            order: localOrder,
+            enabledLines: localEnabled,
+            mode: localMode
+          };
     saveAutoCycleConfig(finalConfig);
     onSaveConfig(finalConfig);
     onClose();
   };
 
   // Compute active preview sequence
-  const previewSequence = localOrder.filter(lineId => {
-    if (localMode === 'RUNNING_ONLY') {
-      const st = getLineMachineStatus(lineId);
-      return st === 'RUNNING' || st === 'SIMULATION_ACTIVE';
-    }
-    return localEnabled[lineId];
-  });
+  const previewSequence =
+    localMode === 'ALL_SEQUENTIAL'
+      ? [...CANONICAL_TV_CYCLE_ORDER]
+      : localOrder.filter(lineId => {
+          if (localMode === 'RUNNING_ONLY') {
+            const st = getLineMachineStatus(lineId);
+            return st === 'RUNNING' || st === 'SIMULATION_ACTIVE';
+          }
+          return localEnabled[lineId];
+        });
 
   return (
     <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-5 font-mono animate-fadeIn">

@@ -45,6 +45,7 @@ import { DeleteConfirmationModal } from '../components/common/DeleteConfirmation
 import { StageManagementModal } from '../components/common/StageManagementModal';
 import { Part3DBlueprintModal } from '../components/common/Part3DBlueprintModal';
 import { PartQrLabelModal } from '../components/common/PartQrLabelModal';
+import { BatchPartQrPrintModal } from '../components/common/BatchPartQrPrintModal';
 import { exportPartMasterExcel } from '../utils/excelExport';
 import { DEFAULT_STAGE_GROUPS, deriveLogicalStage, sortStagesInOrder } from '../utils/stageUtils';
 
@@ -208,6 +209,7 @@ export const PartMasterView: React.FC = () => {
   const [selectedPartForDetail, setSelectedPartForDetail] = useState<UnifiedPartMasterRow | null>(null);
   const [selectedPartFor3D, setSelectedPartFor3D] = useState<UnifiedPartMasterRow | null>(null);
   const [selectedPartForQrModal, setSelectedPartForQrModal] = useState<UnifiedPartMasterRow | null>(null);
+  const [isBatchQrModalOpen, setIsBatchQrModalOpen] = useState(false);
   const [showRegrindOnly, setShowRegrindOnly] = useState(false);
   const [partPhotosMap, setPartPhotosMap] = useState<Record<string, any>>(() => storageService.getPartPhotos());
 
@@ -1041,6 +1043,15 @@ export const PartMasterView: React.FC = () => {
               </>
             ) : (
               <>
+                <button
+                  type="button"
+                  onClick={() => setIsBatchQrModalOpen(true)}
+                  className="px-3 py-1.5 bg-[#1a1a1a] hover:bg-[#262626] text-cyan-300 border border-cyan-500/70 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  title="เปิดหน้าต่างดูตัวอย่างและพิมพ์ QR Code ชิ้นส่วนทั้งหมดพร้อมกัน"
+                >
+                  <QrCode className="w-3.5 h-3.5 text-cyan-400" />
+                  <span>พิมพ์ QR Code ทั้งหมด</span>
+                </button>
                 <button
                   type="button"
                   onClick={handleExportCSV}
@@ -2320,6 +2331,13 @@ export const PartMasterView: React.FC = () => {
         isOpen={!!selectedPartForQrModal}
         onClose={() => setSelectedPartForQrModal(null)}
         partRow={selectedPartForQrModal}
+      />
+
+      <BatchPartQrPrintModal
+        isOpen={isBatchQrModalOpen}
+        onClose={() => setIsBatchQrModalOpen(false)}
+        allParts={unifiedItems}
+        filteredParts={filteredItems}
       />
 
     </div>

@@ -6,8 +6,10 @@ import {
   Play,
   Pause,
   RotateCw,
-  Sliders,
-  AlertTriangle
+  AlertTriangle,
+  Wrench,
+  OctagonAlert,
+  CheckCircle2
 } from 'lucide-react';
 import { 
   LineLiveMonitoringData, 
@@ -27,11 +29,12 @@ import { TvTableRow } from './TvTableRow';
 import { 
   TvAutoCycleConfig, 
   TvAutoCycleOrderModal, 
-  getSavedAutoCycleConfig, 
-  saveAutoCycleConfig 
+  CANONICAL_TV_CYCLE_ORDER,
+  TV_AUTOCYCLE_STORAGE_KEY,
+  getSavedAutoCycleConfig
 } from './TvAutoCycleOrderModal';
 
-const LINES_LIST: ProductionLineId[] = ['E1', 'E2', 'E3 SLIT', 'E3 WL+', 'E3 New Cor', 'E4', 'E5'];
+const LINES_LIST: ProductionLineId[] = [...CANONICAL_TV_CYCLE_ORDER];
 
 interface TvDashboardViewProps {
   initialLineId?: ProductionLineId;
@@ -47,13 +50,13 @@ export const computeNextCycleLine = (
   config: TvAutoCycleConfig,
   currentMonitoring?: Record<string, LineLiveMonitoringData>
 ): ProductionLineId => {
-  const order = config?.order && config.order.length > 0
-    ? config.order
-    : (['E1', 'E2', 'E3 SLIT', 'E3 WL+', 'E3 New Cor', 'E4', 'E5'] as ProductionLineId[]);
+  const order = config?.mode === 'ALL_SEQUENTIAL'
+    ? CANONICAL_TV_CYCLE_ORDER
+    : (config?.order && config.order.length > 0 ? config.order : CANONICAL_TV_CYCLE_ORDER);
 
   let activePool: ProductionLineId[] = [];
 
-  if (config.mode === 'RUNNING_ONLY') {
+  if (config?.mode === 'RUNNING_ONLY') {
     activePool = order.filter(lineId => {
       const mon = currentMonitoring?.[lineId];
       const status = mon?.machineStatus;
@@ -62,13 +65,16 @@ export const computeNextCycleLine = (
       }
       return lineId !== 'E5'; // Default fallback
     });
-  } else {
+  } else if (config?.mode === 'CUSTOM_SELECTED') {
     activePool = order.filter(lineId => config.enabledLines?.[lineId] !== false);
+  } else {
+    // ALL_SEQUENTIAL: strictly cycle through all 7 screens E1 -> E2 -> E3 (SLIT, WL+, New Cor) -> E4 -> E5
+    activePool = [...CANONICAL_TV_CYCLE_ORDER];
   }
 
   // If no lines in pool, fallback to entire order
   if (activePool.length === 0) {
-    activePool = order;
+    activePool = [...order];
   }
 
   const currentIdx = activePool.indexOf(currentLine);
@@ -102,13 +108,14 @@ export const TvDashboardView: React.FC<TvDashboardViewProps> = ({
   const [monitoringData, setMonitoringData] = useState(() => storageService.getLinesMonitoring());
 
   // Auto Cycle (Auto Rotate Lines) State & Order Configuration
+  const DEFAULT_AUTO_CYCLE_SECONDS = 15;
   const [isAutoCycleActive, setIsAutoCycleActive] = useState<boolean>(true);
-  const [autoCycleInterval, setAutoCycleInterval] = useState<number>(5); // Default to 5 seconds
-  const [countdown, setCountdown] = useState<number>(5);
+  const [autoCycleInterval, setAutoCycleInterval] = useState<number>(DEFAULT_AUTO_CYCLE_SECONDS); // Default to 15 seconds on every app launch
+  const [countdown, setCountdown] = useState<number>(DEFAULT_AUTO_CYCLE_SECONDS);
   const [cycleConfig, setCycleConfig] = useState<TvAutoCycleConfig>(getSavedAutoCycleConfig);
   const [isOrderModalOpen, setIsOrderModalOpen] = useState<boolean>(false);
 
-  // Synchronized refs to avoid stale closures in high-frequency / timer callbacks
+  // Synchronized refs to avoid stale closures & StrictMode double-invocation side effects in timer callbacks
   const selectedLineIdRef = useRef<ProductionLineId>(selectedLineId);
   selectedLineIdRef.current = selectedLineId;
 
@@ -120,6 +127,13 @@ export const TvDashboardView: React.FC<TvDashboardViewProps> = ({
 
   const isAutoCycleActiveRef = useRef<boolean>(isAutoCycleActive);
   isAutoCycleActiveRef.current = isAutoCycleActive;
+
+  const countdownRef = useRef<number>(DEFAULT_AUTO_CYCLE_SECONDS);
+
+  const resetCountdownTo = useCallback((seconds: number) => {
+    countdownRef.current = seconds;
+    setCountdown(seconds);
+  }, []);
 
   // Active Display Language
   const currentLang = language;
@@ -620,22 +634,25 @@ export const TvDashboardView: React.FC<TvDashboardViewProps> = ({
       sortedItems = sortTrackingItems(recalculatedItems, 'STAGE_ORDER');
     }
 
-    // Explicit machine status based on connection and config
-    let effectiveMachineStatus = rawData.machineStatus;
-    if (!hasConfig) {
-      effectiveMachineStatus = 'NOT_CONFIGURED';
-    } else if (dataFreshness === 'OFFLINE') {
-      effectiveMachineStatus = 'CONNECTION_LOST';
-    } else if (dataFreshness === 'STALE') {
-      effectiveMachineStatus = 'STALE_DATA';
-    } else if (dataSource === 'SIMULATION') {
-      effectiveMachineStatus = 'SIMULATION_ACTIVE';
-    }
+    // Authoritative operational status strictly synced from 1. LINE SPEC (never overwritten by Simulation/Stale telemetry)
+    const rawOpStatus = rawData.machineStatus;
+    const specStatus: MachineStatus =
+      rawOpStatus &&
+      rawOpStatus !== 'STALE_DATA' &&
+      rawOpStatus !== 'CONNECTION_LOST' &&
+      rawOpStatus !== 'SIMULATION_ACTIVE' &&
+      rawOpStatus !== 'NOT_CONFIGURED'
+        ? rawOpStatus
+        : !hasConfig
+        ? 'NOT_CONFIGURED'
+        : activeConfig?.isActive === false || activeConfig?.status === 'INACTIVE'
+        ? 'IDLE'
+        : 'RUNNING';
 
     setLineData({
       ...rawData,
       activeConfig,
-      machineStatus: effectiveMachineStatus,
+      machineStatus: specStatus,
       lineName: `LINE ${selectedLineId}`,
       items: sortedItems,
       dataSource,
@@ -670,53 +687,64 @@ export const TvDashboardView: React.FC<TvDashboardViewProps> = ({
     return () => clearInterval(timer);
   }, []);
 
-  // Listen for storage events when auto-cycle config changes in other views/modals
+  // Listen for storage events or in-tab updates when auto-cycle config changes
   useEffect(() => {
     const handleStorage = (e: StorageEvent) => {
-      if (e.key === 'findie_tv_autocycle_config_v2') {
+      if (e.key === TV_AUTOCYCLE_STORAGE_KEY) {
         const updated = getSavedAutoCycleConfig();
         setCycleConfig(updated);
         cycleConfigRef.current = updated;
       }
     };
+    const handleCustomUpdate = (e: Event) => {
+      const detail = (e as CustomEvent<TvAutoCycleConfig>).detail;
+      const updated = detail || getSavedAutoCycleConfig();
+      setCycleConfig(updated);
+      cycleConfigRef.current = updated;
+    };
     window.addEventListener('storage', handleStorage);
-    return () => window.removeEventListener('storage', handleStorage);
+    window.addEventListener('findie_tv_autocycle_updated', handleCustomUpdate);
+    return () => {
+      window.removeEventListener('storage', handleStorage);
+      window.removeEventListener('findie_tv_autocycle_updated', handleCustomUpdate);
+    };
   }, []);
 
-  // Auto Cycle (Auto Switch Line) Engine - single deterministic interval, no race conditions
+  // Auto Cycle (Auto Switch Line) Engine - StrictMode-safe side-effect-free timer advancing strictly 1 step per cycle
   useEffect(() => {
     if (!isAutoCycleActive) {
-      setCountdown(autoCycleInterval);
+      resetCountdownTo(autoCycleInterval);
       return;
     }
 
     // Reset countdown to the full interval whenever active state or interval changes
-    setCountdown(autoCycleInterval);
+    resetCountdownTo(autoCycleInterval);
 
     const timer = setInterval(() => {
-      setCountdown(prev => {
-        if (prev <= 1) {
-          // Time reached: Advance strictly to the next line in the configured cycle order
-          try {
-            const currentLine = selectedLineIdRef.current;
-            const currentCfg = cycleConfigRef.current;
-            const liveMonitoring = storageService.getLinesMonitoring();
-            const nextLine = computeNextCycleLine(currentLine, currentCfg, liveMonitoring);
-            if (nextLine && nextLine !== currentLine) {
-              setSelectedLineId(nextLine);
-              selectedLineIdRef.current = nextLine;
-            }
-          } catch (err) {
-            console.warn('[TvDashboard] Cycle advance error handled:', err);
+      if (countdownRef.current <= 1) {
+        // Time reached: Advance strictly 1 step to the next line in the configured cycle order
+        try {
+          const currentLine = selectedLineIdRef.current;
+          const currentCfg = cycleConfigRef.current;
+          const liveMonitoring = storageService.getLinesMonitoring();
+          const nextLine = computeNextCycleLine(currentLine, currentCfg, liveMonitoring);
+          if (nextLine && nextLine !== currentLine) {
+            selectedLineIdRef.current = nextLine;
+            setSelectedLineId(nextLine);
           }
-          return autoCycleIntervalRef.current;
+        } catch (err) {
+          console.warn('[TvDashboard] Cycle advance error handled:', err);
         }
-        return prev - 1;
-      });
+        resetCountdownTo(autoCycleIntervalRef.current);
+      } else {
+        const nextCount = countdownRef.current - 1;
+        countdownRef.current = nextCount;
+        setCountdown(nextCount);
+      }
     }, 1000);
 
     return () => clearInterval(timer);
-  }, [isAutoCycleActive, autoCycleInterval]);
+  }, [isAutoCycleActive, autoCycleInterval, resetCountdownTo]);
 
   if (!lineData) {
     return (
@@ -850,6 +878,76 @@ export const TvDashboardView: React.FC<TvDashboardViewProps> = ({
               )}
             </span>
           </div>
+
+          {/* Box 4: Authoritative LINE SPEC Operational Status Badge */}
+          {(() => {
+            const st = lineData.machineStatus;
+            const isRunning = st === 'RUNNING';
+            const isIdle = st === 'IDLE';
+            const isMaint = st === 'MAINTENANCE';
+            const isStopped = st === 'STOPPED';
+            const badgeStyle = isRunning
+              ? 'bg-emerald-950/75 border-emerald-400/60 text-emerald-300 shadow-[0_0_10px_rgba(16,185,129,0.25)]'
+              : isIdle
+              ? 'bg-amber-950/80 border-amber-400/70 text-amber-200 shadow-[0_0_12px_rgba(245,158,11,0.35)]'
+              : isMaint
+              ? 'bg-blue-950/80 border-blue-400/70 text-blue-200 shadow-[0_0_12px_rgba(59,130,246,0.35)]'
+              : isStopped
+              ? 'bg-rose-950/80 border-rose-500/70 text-rose-200 shadow-[0_0_12px_rgba(244,63,94,0.4)]'
+              : 'bg-slate-800/80 border-slate-500/60 text-slate-200';
+            const subLabel =
+              language === 'TH'
+                ? isRunning
+                  ? 'กำลังผลิตปกติ'
+                  : isIdle
+                  ? 'พักสาย / ไม่ได้เดิน'
+                  : isMaint
+                  ? 'ซ่อมบำรุง'
+                  : isStopped
+                  ? 'ปิดไลน์ผลิต'
+                  : st === 'CHANGEOVER'
+                  ? 'เปลี่ยนรุ่น'
+                  : 'ยังไม่ตั้งค่า'
+                : language === 'KO'
+                ? isRunning
+                  ? '가동 중'
+                  : isIdle
+                  ? '대기 / 미가동'
+                  : isMaint
+                  ? '보전 작업'
+                  : isStopped
+                  ? '라인 정지'
+                  : st
+                : isRunning
+                ? 'Active'
+                : isIdle
+                ? 'Standby'
+                : isMaint
+                ? 'Service'
+                : isStopped
+                ? 'Stopped'
+                : st;
+
+            return (
+              <div
+                className={`flex items-center gap-2 rounded-xl px-3 py-1 border flex-shrink-0 font-mono text-xs sm:text-sm font-bold whitespace-nowrap ${badgeStyle}`}
+                title={`LINE SPEC Status: ${st}`}
+              >
+                {isRunning ? (
+                  <CheckCircle2 className="w-4 h-4 text-emerald-400 flex-shrink-0" />
+                ) : isMaint ? (
+                  <Wrench className="w-4 h-4 text-blue-300 flex-shrink-0" />
+                ) : isStopped ? (
+                  <OctagonAlert className="w-4 h-4 text-rose-400 flex-shrink-0" />
+                ) : (
+                  <AlertTriangle className="w-4 h-4 text-amber-300 flex-shrink-0" />
+                )}
+                <span className="font-black tracking-wide">{st}</span>
+                <span className="opacity-70">·</span>
+                <span className="font-sans font-bold text-xs">{subLabel}</span>
+              </div>
+            );
+          })()}
         </div>
 
         {/* Right: Compact Shot Count Signal Standard & Auto Width */}
@@ -921,6 +1019,60 @@ export const TvDashboardView: React.FC<TvDashboardViewProps> = ({
           </div>
         </div>
       </div>
+
+      {/* ========================================================= */}
+      {/* NON-RUNNING LINE SPEC ALERT BANNER (IDLE / MAINT / STOPPED) */}
+      {/* ========================================================= */}
+      {lineData.machineStatus !== 'RUNNING' && (
+        <div
+          className={`flex-none px-4 py-1.5 border-b flex items-center justify-between gap-3 text-xs sm:text-sm font-sans ${
+            lineData.machineStatus === 'STOPPED'
+              ? 'bg-rose-950/85 border-rose-500/60 text-rose-100'
+              : lineData.machineStatus === 'MAINTENANCE'
+              ? 'bg-blue-950/85 border-blue-500/60 text-blue-100'
+              : lineData.machineStatus === 'IDLE'
+              ? 'bg-amber-950/85 border-amber-500/60 text-amber-100'
+              : 'bg-slate-900/90 border-slate-600/60 text-slate-200'
+          }`}
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            {lineData.machineStatus === 'STOPPED' ? (
+              <OctagonAlert className="w-4 h-4 text-rose-400 flex-shrink-0" />
+            ) : lineData.machineStatus === 'MAINTENANCE' ? (
+              <Wrench className="w-4 h-4 text-blue-300 flex-shrink-0" />
+            ) : (
+              <AlertTriangle className="w-4 h-4 text-amber-300 flex-shrink-0" />
+            )}
+            <span className="font-mono font-black uppercase tracking-wider px-2 py-0.5 rounded bg-black/40 border border-white/15 flex-shrink-0">
+              LINE SPEC: {lineData.machineStatus}
+            </span>
+            <span className="font-bold truncate">
+              {language === 'TH'
+                ? lineData.machineStatus === 'STOPPED'
+                  ? 'ปิดไลน์ผลิต — เครื่องจักรหยุดทำงาน (ระบบหยุดนับยอดช็อตใช้งาน)'
+                  : lineData.machineStatus === 'MAINTENANCE'
+                  ? 'อยู่ระหว่างซ่อมบำรุงแม่พิมพ์ — ไลน์ไม่ได้เดินเครื่อง (ระบบหยุดนับยอดช็อตใช้งาน)'
+                  : lineData.machineStatus === 'IDLE'
+                  ? 'พักสาย / ไม่มีแผนเดินเครื่อง — ไลน์จอดอยู่ (ระบบหยุดนับยอดช็อตใช้งาน)'
+                  : 'ไลน์ไม่ได้อยู่ในสถานะกำลังผลิต — ระบบหยุดนับยอดช็อตใช้งาน'
+                : language === 'KO'
+                ? lineData.machineStatus === 'STOPPED'
+                  ? '라인 정지 — 설비가 가동되지 않아 쇼트 카운트가 중지되었습니다'
+                  : lineData.machineStatus === 'MAINTENANCE'
+                  ? '금형 보전 작업 중 — 미가동 상태 (쇼트 카운트 중지)'
+                  : '대기 / 생산 계획 없음 — 미가동 상태 (쇼트 카운트 중지)'
+                : lineData.machineStatus === 'STOPPED'
+                ? 'Line Stopped — Machine is off and shot counting is paused'
+                : lineData.machineStatus === 'MAINTENANCE'
+                ? 'Under Maintenance — Machine is not running and shot counting is paused'
+                : 'Line Idle / No Production Plan — Parked and shot counting is paused'}
+            </span>
+          </div>
+          <span className="hidden md:inline-flex items-center font-mono text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded bg-black/40 border border-white/15 flex-shrink-0">
+            {language === 'TH' ? 'ไม่นับยอดใช้งาน' : language === 'KO' ? '카운트 정지' : 'SHOT COUNT PAUSED'}
+          </span>
+        </div>
+      )}
 
       {/* ========================================================= */}
       {/* 3. MAIN TABLE: EXACT 8-COLUMN INDUSTRIAL MONITOR GRID */}
@@ -1076,7 +1228,7 @@ export const TvDashboardView: React.FC<TvDashboardViewProps> = ({
       <div className="flex-none bg-[#090d15]/85 backdrop-blur-xl border-t border-white/10 px-3.5 sm:px-5 py-2 flex items-center justify-between gap-3 overflow-x-auto shadow-lg">
         {/* Left: Line Selection Buttons ordered according to user-configured sequence */}
         <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap bg-black/30 p-1 rounded-full border border-white/10">
-          {cycleConfig.order.map((lineId, idx) => {
+          {(cycleConfig.mode === 'ALL_SEQUENTIAL' ? CANONICAL_TV_CYCLE_ORDER : cycleConfig.order).map((lineId, idx) => {
             const isSelected = selectedLineId === lineId;
             const label = getLineLabel(lineId);
             const subTag = getLineSubTag(lineId);
@@ -1084,7 +1236,9 @@ export const TvDashboardView: React.FC<TvDashboardViewProps> = ({
             const isRunning = status === 'RUNNING' || status === 'SIMULATION_ACTIVE';
             const isIdle = status === 'IDLE';
             const isStopped = status === 'STOPPED' || status === 'MAINTENANCE';
-            const isEnabledInCycle = cycleConfig.mode === 'RUNNING_ONLY' 
+            const isEnabledInCycle = cycleConfig.mode === 'ALL_SEQUENTIAL'
+              ? true
+              : cycleConfig.mode === 'RUNNING_ONLY' 
               ? isRunning 
               : cycleConfig.enabledLines[lineId] !== false;
 
@@ -1093,9 +1247,9 @@ export const TvDashboardView: React.FC<TvDashboardViewProps> = ({
                 key={lineId}
                 type="button"
                 onClick={() => {
-                  setSelectedLineId(lineId);
                   selectedLineIdRef.current = lineId;
-                  setCountdown(autoCycleInterval);
+                  setSelectedLineId(lineId);
+                  resetCountdownTo(autoCycleIntervalRef.current);
                 }}
                 className={`liquid-pill px-3 py-1 sm:py-1.5 text-[11px] sm:text-xs font-mono font-bold cursor-pointer flex items-center justify-center gap-1.5 min-w-[105px] sm:min-w-[125px] flex-shrink-0 active:scale-95 transition-all ${
                   isSelected
@@ -1134,49 +1288,6 @@ export const TvDashboardView: React.FC<TvDashboardViewProps> = ({
 
         {/* Right side Bottom-Right Auto Cycle Controls */}
         <div className="flex items-center gap-2.5">
-          {/* Machine Operational Status Badge */}
-          {lineData && lineData.machineStatus && lineData.machineStatus !== 'STALE_DATA' && lineData.machineStatus !== 'CONNECTION_LOST' && (
-            <div className={`inline-flex items-center gap-2 px-3.5 py-1 text-xs font-mono font-bold rounded-full border shadow-sm ${
-              lineData.machineStatus === 'STOPPED' 
-                ? 'bg-red-950/70 border-red-500/60 text-red-200 shadow-[0_0_12px_rgba(239,68,68,0.4)] animate-pulse' :
-              lineData.machineStatus === 'IDLE' 
-                ? 'bg-amber-950/70 border-yellow-400/60 text-yellow-200 shadow-[0_0_12px_rgba(234,179,8,0.4)] animate-pulse' :
-              lineData.machineStatus === 'MAINTENANCE' 
-                ? 'bg-blue-950/70 border-blue-400/60 text-blue-200 shadow-[0_0_12px_rgba(59,130,246,0.4)] animate-pulse' :
-              lineData.machineStatus === 'CHANGEOVER'
-                ? 'bg-purple-950/70 border-purple-400/60 text-purple-200 shadow-[0_0_12px_rgba(168,85,247,0.4)] animate-pulse' :
-              lineData.machineStatus === 'SIMULATION_ACTIVE'
-                ? 'bg-amber-950/70 border-amber-500/60 text-amber-300 shadow-[0_0_12px_rgba(245,158,11,0.4)] animate-pulse' :
-              lineData.machineStatus === 'NOT_CONFIGURED'
-                ? 'bg-slate-900/80 border-white/10 text-slate-300' :
-                'bg-emerald-950/70 border-emerald-500/40 text-emerald-300'
-            }`} title={`Machine Status: ${lineData.machineStatus}`}>
-              <span className="w-2 h-2 rounded-full bg-current shadow-[0_0_6px_currentColor]"></span>
-              <span className="uppercase tracking-wider">
-                {language === 'TH' ? (
-                  lineData.machineStatus === 'RUNNING' ? 'กำลังผลิต' :
-                  lineData.machineStatus === 'STOPPED' ? 'หยุดทำงาน' :
-                  lineData.machineStatus === 'IDLE' ? 'พักสายผลิต' :
-                  lineData.machineStatus === 'MAINTENANCE' ? 'ซ่อมบำรุง' :
-                  lineData.machineStatus === 'CHANGEOVER' ? 'เปลี่ยนรุ่น' :
-                  lineData.machineStatus === 'SIMULATION_ACTIVE' ? 'จำลองการทำงาน' :
-                  lineData.machineStatus === 'NOT_CONFIGURED' ? 'ยังไม่ตั้งค่า' :
-                  lineData.machineStatus
-                ) : language === 'KO' ? (
-                  lineData.machineStatus === 'RUNNING' ? '가동 중' :
-                  lineData.machineStatus === 'STOPPED' ? '정지됨' :
-                  lineData.machineStatus === 'IDLE' ? '대기 중' :
-                  lineData.machineStatus === 'MAINTENANCE' ? '보전 작업' :
-                  lineData.machineStatus === 'CHANGEOVER' ? '모델 교체' :
-                  lineData.machineStatus === 'SIMULATION_ACTIVE' ? '시뮬레이션 활성' :
-                  lineData.machineStatus === 'NOT_CONFIGURED' ? '미설정' :
-                  lineData.machineStatus
-                ) : (
-                  lineData.machineStatus.replace(/_/g, ' ')
-                )}
-              </span>
-            </div>
-          )}
 
           {/* Timer Interval selector buttons */}
           <div className="flex items-center gap-1 bg-black/40 border border-white/10 rounded-full p-1 shadow-inner">
@@ -1185,8 +1296,9 @@ export const TvDashboardView: React.FC<TvDashboardViewProps> = ({
                 key={sec}
                 type="button"
                 onClick={() => {
+                  autoCycleIntervalRef.current = sec;
                   setAutoCycleInterval(sec);
-                  setCountdown(sec);
+                  resetCountdownTo(sec);
                 }}
                 className={`px-2 py-0.5 text-[10px] sm:text-xs font-bold font-mono rounded-full transition-all cursor-pointer ${
                   autoCycleInterval === sec
@@ -1205,7 +1317,9 @@ export const TvDashboardView: React.FC<TvDashboardViewProps> = ({
             const nextLineLabel = getLineLabel(nextLineId);
 
             // Compute active sequence string for tooltip
-            const activePool = cycleConfig.mode === 'RUNNING_ONLY'
+            const activePool = cycleConfig.mode === 'ALL_SEQUENTIAL'
+              ? CANONICAL_TV_CYCLE_ORDER
+              : cycleConfig.mode === 'RUNNING_ONLY'
               ? cycleConfig.order.filter(l => {
                   const s = getLineMachineStatus(l);
                   return s === 'RUNNING' || s === 'SIMULATION_ACTIVE';
@@ -1219,7 +1333,7 @@ export const TvDashboardView: React.FC<TvDashboardViewProps> = ({
                   type="button"
                   onClick={() => {
                     setIsAutoCycleActive(prev => !prev);
-                    setCountdown(autoCycleInterval);
+                    resetCountdownTo(autoCycleIntervalRef.current);
                   }}
                   className={`liquid-pill inline-flex items-center gap-2 px-3.5 py-1.5 text-xs font-mono font-bold cursor-pointer active:scale-95 transition-all ${
                     isAutoCycleActive
@@ -1227,13 +1341,13 @@ export const TvDashboardView: React.FC<TvDashboardViewProps> = ({
                       : 'bg-white/[0.05] hover:bg-white/[0.1] border-white/15 text-slate-200 hover:text-white'
                   }`}
                   title={isAutoCycleActive 
-                    ? `หมุนเวียนตามลำดับ: ${sequenceStr} | ถัดไป: ${nextLineLabel} ใน ${countdown} วินาที (คลิกปุ่ม ⚙️ ด้านข้างเพื่อจัดเรียงลำดับใหม่)` 
+                    ? `หมุนเวียนตามลำดับ: ${sequenceStr} | ถัดไป: ${nextLineLabel} ใน ${countdown} วินาที` 
                     : `เปิดการหมุนเวียนอัตโนมัติ (ตามลำดับ: ${sequenceStr})`}
                 >
                   {isAutoCycleActive ? (
                     <>
                       <RotateCw className="w-3.5 h-3.5 animate-spin text-emerald-400 flex-shrink-0" />
-                      <span className="font-black flex items-center gap-1.5">
+                      <span className="font-black flex items-center gap-1.5 tabular-nums">
                         <span>{language === 'TH' ? `หมุนเวียน (${countdown}s)` : language === 'KO' ? `순환 (${countdown}s)` : `CYCLING (${countdown}s)`}</span>
                       </span>
                       <span className="text-[10px] px-1.5 py-0.2 rounded bg-emerald-400/20 text-emerald-300 font-bold border border-emerald-400/30">
@@ -1248,16 +1362,6 @@ export const TvDashboardView: React.FC<TvDashboardViewProps> = ({
                       </span>
                     </>
                   )}
-                </button>
-
-                {/* Settings Gear to customize line cycle order */}
-                <button
-                  type="button"
-                  onClick={() => setIsOrderModalOpen(true)}
-                  className="liquid-pill p-1.5 text-xs font-mono font-bold cursor-pointer active:scale-95 transition-all bg-white/[0.05] hover:bg-white/[0.12] border border-white/15 text-slate-300 hover:text-amber-300 rounded-full"
-                  title="ตั้งค่าลำดับการสลับไลน์ (Auto Cycle Order Settings)"
-                >
-                  <Sliders className="w-3.5 h-3.5" />
                 </button>
               </div>
             );
@@ -1362,7 +1466,7 @@ export const TvDashboardView: React.FC<TvDashboardViewProps> = ({
         onSaveConfig={(newCfg) => {
           setCycleConfig(newCfg);
           cycleConfigRef.current = newCfg;
-          setCountdown(autoCycleInterval);
+          resetCountdownTo(autoCycleIntervalRef.current);
         }}
         currentLineId={selectedLineId}
         getLineMachineStatus={getLineMachineStatus}

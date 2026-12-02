@@ -46,7 +46,8 @@ import {
   Edit3,
   Save,
   Radio,
-  Package
+  Package,
+  CheckSquare
 } from 'lucide-react';
 import {
   ProductionLineId,
@@ -337,6 +338,18 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
 
   // Operator Action Modal State (Supporting Live Machine Sync + Manual Input + Flexible Details)
   const [selectedPin, setSelectedPin] = useState<DiePinItem | null>(null);
+
+  // Multi-Select Batch Replacement States
+  const [multiSelectMode, setMultiSelectMode] = useState<boolean>(false);
+  const [selectedPinIds, setSelectedPinIds] = useState<string[]>([]);
+  const [isBatchModalOpen, setIsBatchModalOpen] = useState<boolean>(false);
+  const [batchActionType, setBatchActionType] = useState<PinActionType>('REPLACE_NEW');
+  const [batchTechnician, setBatchTechnician] = useState<string>('');
+  const [batchLotNumber, setBatchLotNumber] = useState<string>('');
+  const [batchRemarks, setBatchRemarks] = useState<string>('');
+  const [batchPhotoUrl, setBatchPhotoUrl] = useState<string | null>(null);
+  const [batchActionDateTime, setBatchActionDateTime] = useState<string>(() => getLocalDateTimeInputValue());
+
   const [actionType, setActionType] = useState<PinActionType>('REPLACE_NEW');
   const [shotInputMode, setShotInputMode] = useState<'LIVE' | 'MANUAL'>('LIVE');
   const [liveMachineShotValue, setLiveMachineShotValue] = useState<number>(0);
@@ -885,7 +898,273 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
 
   // Handle pin click
   const handlePinClick = (pin: DiePinItem) => {
-    setSelectedPin(pin);
+    if (multiSelectMode) {
+      setSelectedPinIds(prev => 
+        prev.includes(pin.id) ? prev.filter(id => id !== pin.id) : [...prev, pin.id]
+      );
+    } else {
+      setSelectedPin(pin);
+    }
+  };
+
+  // Handle batch replacement execution for multi-selected pins
+  const handleExecuteBatchReplacement = () => {
+    if (selectedPinIds.length === 0) return;
+    const trimmedTech = batchTechnician.trim();
+    if (!trimmedTech) {
+      setFeedback({
+        type: 'error',
+        message: 'กรุณากรอกชื่อช่างซ่อม / ผู้บันทึก (Technician Name is required)'
+      });
+      return;
+    }
+
+    const currentPins = pins;
+    const lineMonitoring = storageService.getLineMonitoring(selectedLineId);
+    const currentMachineShot = Math.max(0, Number(lineMonitoring?.machineShotTotal ?? liveMachineShotValue ?? 0) || 0);
+    const selectedPinsList = currentPins.filter(p => selectedPinIds.includes(p.id));
+    if (selectedPinsList.length === 0) return;
+
+    const stocks = storageService.getSpareStocks();
+    const partMasters = storageService.getPartMasters();
+    const formattedDateTime = batchActionDateTime.replace('T', ' ');
+    const trimmedRemarks = batchRemarks.trim();
+    const autoDeduct = shouldAutoDeductStock(batchActionType);
+
+    const resolvePinStockCode = (pin: DiePinItem): string => {
+      if (stocks.some(s => s.partCode === pin.partCode)) return pin.partCode;
+      const liveItem = lineMonitoring?.items?.find(it =>
+        isPartMatchingInteractiveStage(it, pin.partCode, pin.stageName)
+      );
+      if (liveItem?.partCode) return liveItem.partCode;
+      const matchedPm = partMasters.find(pm => {
+        const linesList = ((pm as any).applicableLines || []) as ProductionLineId[];
+        const lineOk = linesList.length === 0 || linesList.includes(selectedLineId);
+        return (
+          lineOk &&
+          isPartMatchingInteractiveStage(
+            { partCode: pm.partCode, partName: pm.partName, stagePunchDie: pm.stageName },
+            pin.partCode,
+            pin.stageName
+          )
+        );
+      });
+      return matchedPm?.partCode || pin.partCode;
+    };
+
+    const actionLabelTh =
+      batchActionType === 'REPLACE_NEW'
+        ? 'เปลี่ยนอะไหล่ใหม่ (Replace New)'
+        : batchActionType === 'INSTALL_REGROUND'
+        ? 'ใส่อะไหล่เจียรแล้ว (Install Re-ground)'
+        : batchActionType === 'REGRIND'
+        ? 'ส่งเจียรลับคม (Regrind)'
+        : batchActionType === 'BROKEN'
+        ? 'แจ้งชำรุด / แตกหัก (Broken Alert)'
+        : batchActionType === 'INSPECT_ADJUST'
+        ? 'ปรับตั้ง / ทำความสะอาด / ตรวจสอบ (Inspect)'
+        : 'บันทึกประวัติย้อนหลัง (Retroactive Log)';
+
+    // Group pins by (stageId + resolvedStockCode) to record replacements and deduct stock accurately
+    const linkedReplacementMap = new Map<string, string>();
+    if (
+      batchActionType === 'REPLACE_NEW' ||
+      batchActionType === 'INSTALL_REGROUND' ||
+      batchActionType === 'REGRIND' ||
+      batchActionType === 'BROKEN'
+    ) {
+      const repTypeMap: Record<string, any> = {
+        REPLACE_NEW: 'PARTIAL REPLACEMENT',
+        INSTALL_REGROUND: 'RE-GROUND PART',
+        REGRIND: 'RE-GROUND PART',
+        BROKEN: 'EMERGENCY REPLACEMENT'
+      };
+
+      const grouped = new Map<string, { pins: DiePinItem[]; stockCode: string }>();
+      selectedPinsList.forEach(pin => {
+        const stockCode = resolvePinStockCode(pin);
+        const key = `${pin.stageId}__${stockCode}`;
+        const existing = grouped.get(key);
+        if (existing) {
+          existing.pins.push(pin);
+        } else {
+          grouped.set(key, { pins: [pin], stockCode });
+        }
+      });
+
+      grouped.forEach(({ pins: groupPins, stockCode }, key) => {
+        const firstPin = groupPins[0];
+        const avgUsedShot = Math.round(
+          groupPins.reduce((sum, p) => sum + Math.max(0, currentMachineShot - p.lastReplacementShot), 0) /
+            groupPins.length
+        );
+        const positionsStr = groupPins.map(p => p.pinCode).join(', ');
+        try {
+          const repRes = storageService.recordReplacement({
+            lineId: selectedLineId,
+            stageId: firstPin.stageId,
+            partCode: stockCode,
+            partName: firstPin.partName,
+            stageName: firstPin.stageName,
+            position: positionsStr,
+            replacementType: repTypeMap[batchActionType] || 'PARTIAL REPLACEMENT',
+            fullSetOrPartial: 'PARTIAL',
+            installedQuantity: groupPins.length,
+            changedQuantity: groupPins.length,
+            machineShotAtReplacement: currentMachineShot,
+            removedPartUsedShot: avgUsedShot,
+            removedPartRegrindCount: firstPin.regrindCount,
+            newPartLotNumber: batchLotNumber.trim() || undefined,
+            replacementDateTime: formattedDateTime,
+            changedBy: trimmedTech,
+            replacementReason: trimmedRemarks || `Batch ${actionLabelTh} (${groupPins.length} ตำแหน่ง)`,
+            evidenceAttachment: batchPhotoUrl || undefined,
+            approvalStatus: 'COMPLETED',
+            skipStageShotReset: true,
+            skipStockDeduction: !autoDeduct,
+            shotCaptureMode: 'LIVE_PLC',
+            note: trimmedRemarks || undefined
+          });
+          if (repRes.success && repRes.record) {
+            linkedReplacementMap.set(key, repRes.record.id);
+          }
+        } catch (err) {
+          console.warn('Batch replacement sync error:', err);
+        }
+      });
+    }
+
+    const batchMasterLogs: PinHistoryEntry[] = [];
+
+    const updatedPins = currentPins.map(pin => {
+      if (!selectedPinIds.includes(pin.id)) return pin;
+
+      const resolvedCode = resolvePinStockCode(pin);
+      const groupKey = `${pin.stageId}__${resolvedCode}`;
+      const linkedReplacementId = linkedReplacementMap.get(groupKey);
+      const calculatedUsedShots = Math.max(0, currentMachineShot - pin.lastReplacementShot);
+
+      let nextStatus = pin.status;
+      let nextShots = pin.currentShots;
+      let nextLastReplacementShot = pin.lastReplacementShot;
+      let nextLastReplacementDate = pin.lastReplacementDate;
+      let nextRegrindCount = pin.regrindCount;
+      let nextGrindDepth = pin.totalGrindDepthMm;
+      let nextShim = pin.shimThicknessMm;
+      let linkedRegrindId: string | undefined;
+
+      if (batchActionType === 'REPLACE_NEW') {
+        nextShots = 0;
+        nextLastReplacementShot = currentMachineShot;
+        nextLastReplacementDate = formattedDateTime;
+        nextRegrindCount = 0;
+        nextGrindDepth = 0;
+        nextShim = 0;
+        nextStatus = 'normal';
+      } else if (batchActionType === 'INSTALL_REGROUND') {
+        nextShots = 0;
+        nextLastReplacementShot = currentMachineShot;
+        nextLastReplacementDate = formattedDateTime;
+        nextStatus = 'normal';
+      } else if (batchActionType === 'REGRIND') {
+        nextRegrindCount = Math.min(pin.regrindCount + 1, pin.maxRegrind);
+        nextGrindDepth = Number((nextGrindDepth + 0.25).toFixed(2));
+        nextShim = Number((nextShim + 0.20).toFixed(2));
+        nextShots = 0;
+        nextLastReplacementShot = currentMachineShot;
+        nextLastReplacementDate = formattedDateTime;
+        nextStatus = nextRegrindCount >= pin.maxRegrind ? 'warning' : 'normal';
+        try {
+          const ticket = regrindService.receiveFromDieLayout({
+            lineId: selectedLineId,
+            stageName: pin.stageName,
+            positionId: pin.pinCode,
+            partName: pin.partName,
+            partCode: pin.partCode,
+            removedPartRegrindCount: pin.regrindCount,
+            defectReason: calculatedUsedShots >= pin.maxShots ? 'NORMAL_WEAR' : 'CHIPPED',
+            notes: trimmedRemarks || `Batch Regrind from 2D Die Layout at Machine Shot ${currentMachineShot}`,
+            technicianName: trimmedTech
+          });
+          linkedRegrindId = ticket?.id;
+        } catch (err) {
+          console.warn('Batch regrind ticket error:', err);
+        }
+      } else if (batchActionType === 'BROKEN') {
+        nextStatus = 'broken';
+        nextShots = calculatedUsedShots;
+      } else if (batchActionType === 'INSPECT_ADJUST') {
+        nextStatus = pin.status === 'broken' ? 'broken' : 'normal';
+      }
+
+      const historyEntry: PinHistoryEntry = {
+        id: `LOG-BATCH-${pin.id}-${Date.now()}-${Math.random().toString(36).slice(2, 5).toUpperCase()}`,
+        dateTime: formattedDateTime,
+        lineId: selectedLineId,
+        stageId: pin.stageId,
+        stageName: pin.stageName,
+        partCode: resolvedCode,
+        pinCode: pin.pinCode,
+        partName: pin.partName,
+        actionType: batchActionType,
+        actionLabelTh,
+        machineShot: currentMachineShot,
+        pinShot: calculatedUsedShots,
+        technician: trimmedTech,
+        regrindDepthMm: batchActionType === 'REGRIND' ? 0.25 : undefined,
+        shimThicknessMm: batchActionType === 'REGRIND' ? 0.20 : undefined,
+        changedQty: 1,
+        lotNumber: batchLotNumber.trim() || undefined,
+        stockDeducted: autoDeduct,
+        shotCaptureMode: 'LIVE_PLC',
+        linkedReplacementId,
+        linkedRegrindId,
+        remarks: trimmedRemarks || '-',
+        photoUrl: batchPhotoUrl || undefined
+      };
+
+      batchMasterLogs.push(historyEntry);
+
+      return {
+        ...pin,
+        status: nextStatus,
+        currentShots: nextShots,
+        lastReplacementShot: nextLastReplacementShot,
+        lastReplacementDate: nextLastReplacementDate,
+        regrindCount: nextRegrindCount,
+        totalGrindDepthMm: nextGrindDepth,
+        shimThicknessMm: nextShim,
+        lastAction: actionLabelTh,
+        lastTechnician: trimmedTech,
+        historyLogs: [historyEntry, ...(pin.historyLogs || [])]
+          .sort((a, b) => String(b.dateTime || '').localeCompare(String(a.dateTime || '')))
+          .slice(0, 20)
+      };
+    });
+
+    const currentStoredLogs = loadStoredMasterLogs();
+    const nextStoredLogs = [...batchMasterLogs, ...currentStoredLogs].sort((a, b) =>
+      String(b.dateTime || '').localeCompare(String(a.dateTime || ''))
+    );
+    saveStoredMasterLogs(nextStoredLogs);
+
+    persistPins(updatedPins);
+    setLogsUpdateCounter(c => c + 1);
+
+    storageService.addAuditLog(
+      'REPLACEMENT',
+      `Batch recorded "${batchActionType}" for ${selectedPinsList.length} positions on Line ${selectedLineId}`,
+      `บันทึกรายการ "${actionLabelTh}" พร้อมกัน ${selectedPinsList.length} ตำแหน่ง บน Line ${selectedLineId} โดยช่าง ${trimmedTech}`
+    );
+
+    setIsBatchModalOpen(false);
+    setSelectedPinIds([]);
+    setMultiSelectMode(false);
+    setFeedback({
+      message: `บันทึกการเปลี่ยน ${selectedPinsList.length} ตำแหน่ง เรียบร้อยแล้ว${autoDeduct ? ` (ตัดสต็อกอัตโนมัติ ${selectedPinsList.length} EA)` : ''}`,
+      type: 'success'
+    });
+    setTimeout(() => setFeedback(null), 4000);
   };
 
   // Toggle stage accordion cleanly with event isolation
@@ -1865,8 +2144,24 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
               </select>
             </div>
 
-            {/* Expand / Collapse All Controls */}
-            <div className="flex items-center gap-2">
+            {/* Expand / Collapse All Controls + Multi-Select Toggle */}
+            <div className="flex items-center gap-2 flex-wrap">
+              <button
+                type="button"
+                onClick={() => {
+                  setMultiSelectMode(prev => !prev);
+                  if (multiSelectMode) setSelectedPinIds([]);
+                }}
+                className={`liquid-pill px-3.5 py-1.5 text-xs font-mono font-bold flex items-center gap-1.5 active:scale-95 transition-all shadow-sm ${
+                  multiSelectMode
+                    ? 'bg-cyan-500 text-slate-950 font-black shadow-[0_0_12px_rgba(6,182,212,0.5)] border-transparent'
+                    : 'text-cyan-300 bg-white/[0.05] hover:bg-white/[0.1] border border-cyan-500/40'
+                }`}
+              >
+                <CheckSquare className="w-3.5 h-3.5" />
+                <span>{multiSelectMode ? `ปิดโหมดเลือกหลายตำแหน่ง (${selectedPinIds.length})` : 'โหมดเลือกหลายตำแหน่ง (Multi-Select)'}</span>
+              </button>
+
               <button
                 type="button"
                 onClick={() => handleToggleAllStages(true)}
@@ -1956,139 +2251,179 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
                         </div>
                       </div>
 
-                      {/* 2D Block Grid Scroll Area */}
-                      <div className="overflow-x-auto custom-scrollbar p-3.5 sm:p-4 bg-black/40 rounded-2xl border border-white/10 backdrop-blur-md">
-                        <div className="inline-block min-w-max space-y-2">
-                          {/* Column / Block Index Markers (Continuous 1 to Max N) */}
-                          <div className="flex items-center gap-1.5 text-[10px] font-mono text-slate-400 font-bold select-none">
-                            <div className="w-16 text-right pr-2 text-[10px] font-mono font-black text-cyan-400 select-none whitespace-nowrap tracking-wider">
-                              BLOCK
+                      {/* 2D Block Grid Scroll Area: 85° Machined CNC Steel Die Plate Block */}
+                      <div className="die-plate-bed overflow-x-auto custom-scrollbar px-4 sm:px-6 pt-5 pb-8 rounded-2xl border border-white/10">
+                        <div className="die-plate-assembly">
+                          {/* Top Machined Steel Plate Face (85° High-Angle View) */}
+                          <div className="die-plate-top px-6 sm:px-8 pt-5 pb-5 space-y-2.5">
+                            {/* 4 Corner Socket-Head Cap Screws (SHCS) */}
+                            <span className="die-plate-bolt absolute top-2 left-2.5 pointer-events-none" aria-hidden="true" />
+                            <span className="die-plate-bolt absolute top-2 right-2.5 pointer-events-none" aria-hidden="true" />
+                            <span className="die-plate-bolt absolute bottom-2 left-2.5 pointer-events-none" aria-hidden="true" />
+                            <span className="die-plate-bolt absolute bottom-2 right-2.5 pointer-events-none" aria-hidden="true" />
+
+                            {/* Left & Right Machined Pry / Clamp Notches */}
+                            <span className="die-plate-pry-notch absolute -left-0.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
+                            <span className="die-plate-pry-notch absolute -right-0.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
+
+                            {/* Engraved Plate Column Index Scale (Continuous 1 to Max N) */}
+                            <div className="flex items-center gap-2 text-[10px] font-mono text-slate-300 font-bold select-none">
+                              <div className="w-16 text-right pr-2 text-[10px] font-mono font-black text-cyan-300 select-none whitespace-nowrap tracking-widest uppercase">
+                                BLOCK
+                              </div>
+                              <div className="flex items-center gap-1.5 px-1.5">
+                                {Array.from({ length: stage.cols }).map((_, cIdx) => {
+                                  const blockNum = cIdx + 1;
+                                  return (
+                                    <div
+                                      key={blockNum}
+                                      className="w-9 text-center text-[10px] text-slate-300 bg-[#12161f]/90 py-0.5 rounded border border-slate-500/30 shadow-[inset_0_1px_2px_rgba(0,0,0,0.8)] font-bold tabular-nums"
+                                      title={`Block ${blockNum}`}
+                                    >
+                                      {blockNum}
+                                    </div>
+                                  );
+                                })}
+                              </div>
                             </div>
-                            <div className="flex items-center gap-1 px-1">
-                              {Array.from({ length: stage.cols }).map((_, cIdx) => {
-                                const blockNum = cIdx + 1;
-                                return (
-                                  <div
-                                    key={blockNum}
-                                    className="w-8 text-center text-[10px] text-slate-300 bg-white/[0.06] py-0.5 rounded-md border border-white/10 font-bold tabular-nums"
-                                    title={`Block ${blockNum}`}
-                                  >
-                                    {blockNum}
+
+                            {/* Rows of Counterbored Circular Pockets inside Die Plate */}
+                            {Array.from({ length: stage.rows }).map((_, rIdx) => {
+                              const rowNum = rIdx + 1;
+                              let rowLabel = rowNum === 1 ? '1st' : rowNum === 2 ? '2nd' : '3rd';
+                              if (stage.gridType === 'DIE_SEGMENTS') {
+                                rowLabel = rowNum === 1 ? 'DIE A' : 'DIE B';
+                              } else if (stage.gridType === 'ROW_BLADES') {
+                                rowLabel = 'BLADE';
+                              } else if (stage.gridType === 'CUT_OFF' || stage.gridType === 'SIDE_CUT') {
+                                rowLabel = rowNum === 1 ? 'UPPER' : 'DOWN';
+                              }
+
+                              return (
+                                <div key={rowNum} className="flex items-center gap-2">
+                                  {/* Row Identifier Engraved on Left Plate Margin */}
+                                  <div className="w-16 text-right pr-2 text-[11px] font-mono font-black text-slate-300 select-none whitespace-nowrap tracking-wide">
+                                    {rowLabel}
                                   </div>
-                                );
-                              })}
-                            </div>
-                          </div>
 
-                          {/* Rows of Pins in Stage */}
-                          {Array.from({ length: stage.rows }).map((_, rIdx) => {
-                            const rowNum = rIdx + 1;
-                            let rowLabel = rowNum === 1 ? '1st' : rowNum === 2 ? '2nd' : '3rd';
-                            if (stage.gridType === 'DIE_SEGMENTS') {
-                              rowLabel = rowNum === 1 ? 'DIE A' : 'DIE B';
-                            } else if (stage.gridType === 'ROW_BLADES') {
-                              rowLabel = 'BLADE';
-                            } else if (stage.gridType === 'CUT_OFF' || stage.gridType === 'SIDE_CUT') {
-                              rowLabel = rowNum === 1 ? 'UPPER' : 'DOWN';
-                            }
+                                  {/* Recessed Machined Pocket Track */}
+                                  <div className="flex items-center gap-1.5 p-1.5 bg-[#11151d]/85 rounded-full border border-slate-400/20 shadow-[inset_0_2px_5px_rgba(0,0,0,0.75)]">
+                                    {Array.from({ length: stage.cols }).map((_, cIdx) => {
+                                      const colNum = cIdx + 1;
+                                      const pin = allStagePins.find(p => p.row === rowNum && p.col === colNum);
+                                      const continuousSeqNo = (rowNum - 1) * stage.cols + colNum;
 
-                            return (
-                              <div key={rowNum} className="flex items-center gap-1.5">
-                                {/* Row Identifier Label */}
-                                <div className="w-16 text-right pr-2 text-[11px] font-mono font-bold text-slate-400 select-none whitespace-nowrap">
-                                  {rowLabel}
-                                </div>
+                                      if (!pin) {
+                                        return (
+                                          <div key={colNum} className="die-bore-socket">
+                                            <div className="w-full h-full rounded-full border border-dashed border-slate-600/50 bg-slate-900/90 flex items-center justify-center text-[9px] font-mono text-slate-600 tabular-nums">
+                                              {continuousSeqNo}
+                                            </div>
+                                          </div>
+                                        );
+                                      }
 
-                                {/* Row Items */}
-                                <div className="flex items-center gap-1 p-1 bg-white/[0.02] rounded-2xl border border-white/[0.06] hover:border-white/15 transition-colors">
-                                  {Array.from({ length: stage.cols }).map((_, cIdx) => {
-                                    const colNum = cIdx + 1;
-                                    const pin = allStagePins.find(p => p.row === rowNum && p.col === colNum);
-                                    const continuousSeqNo = (rowNum - 1) * stage.cols + colNum;
+                                      const isPinSelected = multiSelectMode && selectedPinIds.includes(pin.id);
 
-                                    if (!pin) {
+                                      // Circular Pin Head Status Styling inside Counterbore Pocket
+                                      let bgStyle = 'bg-emerald-500 text-slate-950 font-black border-emerald-300/80 hover:ring-2 hover:ring-emerald-300 shadow-[inset_0_2px_3px_rgba(255,255,255,0.4),0_0_8px_rgba(16,185,129,0.45)]';
+                                      let icon = null;
+
+                                      if (pin.status === 'warning') {
+                                        bgStyle = 'bg-amber-400 text-amber-950 font-black border-amber-200 animate-pulse hover:ring-2 hover:ring-amber-200 shadow-[inset_0_2px_3px_rgba(255,255,255,0.45),0_0_10px_rgba(251,191,36,0.65)]';
+                                      } else if (pin.status === 'broken') {
+                                        bgStyle = 'bg-rose-500 text-white font-black border-rose-200 animate-pulse hover:ring-2 hover:ring-rose-200 shadow-[inset_0_2px_3px_rgba(255,255,255,0.35),0_0_12px_rgba(244,63,94,0.8)]';
+                                        icon = <AlertOctagon className="w-2.5 h-2.5 text-white inline-block mr-0.5" />;
+                                      }
+
+                                      if (isPinSelected) {
+                                        bgStyle += ' ring-2 ring-cyan-300 ring-offset-2 ring-offset-[#12161f] scale-105';
+                                      }
+
+                                      const shotPct = Math.round((pin.currentShots / pin.maxShots) * 100);
+                                      const displaySeqNo = pin.seqNo || continuousSeqNo;
+
                                       return (
-                                        <div
-                                          key={colNum}
-                                          className="w-8 h-8 rounded-xl border border-dashed border-white/10 bg-white/[0.02] flex items-center justify-center text-[10px] font-mono text-slate-600"
-                                        >
-                                          {continuousSeqNo}
+                                        <div key={pin.id} className="die-bore-socket group hover:z-50">
+                                          <button
+                                            type="button"
+                                            onClick={() => handlePinClick(pin)}
+                                            title={`Block No. ${displaySeqNo} (Col ${pin.col}, ${pin.rowLabel}) | ${getCleanStageName(pin.stageName)}\nสถานะ: ${pin.status.toUpperCase()}\nช็อตใช้งาน: ${formatShots(pin.currentShots)} / ${formatShots(pin.maxShots)} (${shotPct}%)\nช็อตเครื่องรอบก่อน: ${formatShots(pin.lastReplacementShot)}\nคลิกเพื่อเปลี่ยนอะไหล่ / บันทึกช็อตเครื่องล่าสุด`}
+                                            className={`w-full h-full rounded-full text-[10px] font-mono border flex items-center justify-center transition-all cursor-pointer relative active:scale-95 ${bgStyle}`}
+                                          >
+                                            <span className="tabular-nums flex items-center justify-center leading-none">
+                                              {icon}
+                                              {displaySeqNo}
+                                            </span>
+
+                                            {isPinSelected && (
+                                              <span className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-cyan-400 text-slate-950 border border-white flex items-center justify-center shadow">
+                                                <Check className="w-2.5 h-2.5 stroke-[3]" />
+                                              </span>
+                                            )}
+
+                                            {/* Compact & Smart-Positioned Tooltip on Hover */}
+                                            <div 
+                                              className={`absolute ${
+                                                rowNum === 1 ? 'top-full mt-2' : 'bottom-full mb-2'
+                                              } ${
+                                                colNum <= 3
+                                                  ? 'left-0'
+                                                  : colNum >= stage.cols - 2
+                                                  ? 'right-0'
+                                                  : 'left-1/2 -translate-x-1/2'
+                                              } hidden group-hover:flex flex-col items-center z-50 pointer-events-none`}
+                                            >
+                                              <div className="bg-[#0b0c10]/95 backdrop-blur-md rounded-lg p-2 text-[10px] font-mono shadow-2xl whitespace-nowrap space-y-1 border border-emerald-500/50 text-left min-w-[140px]">
+                                                <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-0.5">
+                                                  <span className="font-bold text-cyan-300">No. {displaySeqNo}</span>
+                                                  <span className="text-[9px] px-1.5 py-0.2 rounded bg-white/10 text-slate-300 font-normal">
+                                                    Blk {colNum}
+                                                  </span>
+                                                </div>
+                                                <div className="text-emerald-400 font-bold flex items-center justify-between gap-2">
+                                                  <span className="text-slate-400 font-normal">Shots:</span>
+                                                  <span>{formatShots(pin.currentShots)} ({shotPct}%)</span>
+                                                </div>
+                                                <div className="text-slate-300 flex items-center justify-between gap-2">
+                                                  <span className="text-slate-400 font-normal">Last Shot:</span>
+                                                  <span>{formatShots(pin.lastReplacementShot)}</span>
+                                                </div>
+                                                <div className="text-amber-300 flex items-center justify-between gap-2">
+                                                  <span className="text-slate-400 font-normal">Regrind:</span>
+                                                  <span>{pin.regrindCount}/{pin.maxRegrind} cycles</span>
+                                                </div>
+                                                {pin.status === 'broken' && (
+                                                  <div className="text-rose-400 font-bold text-[9px] pt-0.5 border-t border-rose-500/30 text-center">
+                                                    🚨 ชำรุด (BROKEN)
+                                                  </div>
+                                                )}
+                                              </div>
+                                            </div>
+                                          </button>
                                         </div>
                                       );
-                                    }
-
-                                    // Color Coding with Liquid Obsidian Glow
-                                    let bgStyle = 'bg-emerald-500 text-black font-black border-emerald-400/80 hover:ring-2 hover:ring-emerald-300 shadow-[0_0_10px_rgba(16,185,129,0.35)]';
-                                    let icon = null;
-
-                                    if (pin.status === 'warning') {
-                                      bgStyle = 'bg-amber-400 text-amber-950 font-black border-amber-300 animate-pulse hover:ring-2 hover:ring-amber-200 shadow-[0_0_12px_rgba(251,191,36,0.6)]';
-                                    } else if (pin.status === 'broken') {
-                                      bgStyle = 'bg-rose-500 text-white font-black border-rose-300 animate-pulse hover:ring-2 hover:ring-rose-200 shadow-[0_0_14px_rgba(244,63,94,0.75)]';
-                                      icon = <AlertOctagon className="w-3 h-3 text-white inline-block mr-0.5" />;
-                                    }
-
-                                    const shotPct = Math.round((pin.currentShots / pin.maxShots) * 100);
-                                    const displaySeqNo = pin.seqNo || continuousSeqNo;
-
-                                    return (
-                                      <button
-                                        key={pin.id}
-                                        type="button"
-                                        onClick={() => handlePinClick(pin)}
-                                        title={`Block No. ${displaySeqNo} (Col ${pin.col}, ${pin.rowLabel}) | ${getCleanStageName(pin.stageName)}\nสถานะ: ${pin.status.toUpperCase()}\nช็อตใช้งาน: ${formatShots(pin.currentShots)} / ${formatShots(pin.maxShots)} (${shotPct}%)\nช็อตเครื่องรอบก่อน: ${formatShots(pin.lastReplacementShot)}\nคลิกเพื่อเปลี่ยนอะไหล่ / บันทึกช็อตเครื่องล่าสุด`}
-                                        className={`w-8 h-8 rounded-lg text-[10px] font-mono border flex items-center justify-center transition-all cursor-pointer relative group group-hover:z-50 active:scale-95 ${bgStyle}`}
-                                      >
-                                        <span className="tabular-nums flex items-center justify-center">
-                                          {icon}
-                                          {displaySeqNo}
-                                        </span>
-
-                                        {/* Compact & Smart-Positioned Tooltip on Hover */}
-                                        <div 
-                                          className={`absolute ${
-                                            rowNum === 1 ? 'top-full mt-1.5' : 'bottom-full mb-1.5'
-                                          } ${
-                                            colNum <= 3
-                                              ? 'left-0'
-                                              : colNum >= stage.cols - 2
-                                              ? 'right-0'
-                                              : 'left-1/2 -translate-x-1/2'
-                                          } hidden group-hover:flex flex-col items-center z-50 pointer-events-none`}
-                                        >
-                                          <div className="bg-[#0b0c10]/95 backdrop-blur-md rounded-lg p-2 text-[10px] font-mono shadow-2xl whitespace-nowrap space-y-1 border border-emerald-500/50 text-left min-w-[140px]">
-                                            <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-0.5">
-                                              <span className="font-bold text-cyan-300">No. {displaySeqNo}</span>
-                                              <span className="text-[9px] px-1.5 py-0.2 rounded bg-white/10 text-slate-300 font-normal">
-                                                Blk {colNum}
-                                              </span>
-                                            </div>
-                                            <div className="text-emerald-400 font-bold flex items-center justify-between gap-2">
-                                              <span className="text-slate-400 font-normal">Shots:</span>
-                                              <span>{formatShots(pin.currentShots)} ({shotPct}%)</span>
-                                            </div>
-                                            <div className="text-slate-300 flex items-center justify-between gap-2">
-                                              <span className="text-slate-400 font-normal">Last Shot:</span>
-                                              <span>{formatShots(pin.lastReplacementShot)}</span>
-                                            </div>
-                                            <div className="text-amber-300 flex items-center justify-between gap-2">
-                                              <span className="text-slate-400 font-normal">Regrind:</span>
-                                              <span>{pin.regrindCount}/{pin.maxRegrind} cycles</span>
-                                            </div>
-                                            {pin.status === 'broken' && (
-                                              <div className="text-rose-400 font-bold text-[9px] pt-0.5 border-t border-rose-500/30 text-center">
-                                                🚨 ชำรุด (BROKEN)
-                                              </div>
-                                            )}
-                                          </div>
-                                        </div>
-                                      </button>
-                                    );
-                                  })}
+                                    })}
+                                  </div>
                                 </div>
-                              </div>
-                            );
-                          })}
+                              );
+                            })}
+                          </div>
+
+                          {/* Extruded 15-20cm Vertical CNC Steel Block Depth Skirt (85° Outer Rim Wall) */}
+                          <div className="die-plate-skirt h-10 sm:h-12 px-6 sm:px-8 flex items-center justify-between text-[10px] font-mono text-slate-400/90 select-none">
+                            <div className="flex items-center gap-3">
+                              <span className="px-2 py-0.5 rounded bg-black/40 border border-slate-500/30 text-slate-300 font-bold tracking-wider uppercase">
+                                {getCleanStageName(stage.stageName)} DIE PLATE
+                              </span>
+                              <span className="text-slate-400">
+                                BLOCK DEPTH: <b className="text-slate-200">180 mm</b> ({stage.rows} ROW × {stage.cols} COL · {stage.totalPins} POS)
+                              </span>
+                            </div>
+                            <span className="text-slate-500 uppercase tracking-widest hidden sm:inline">
+                              MACHINED CNC STEEL · 85° BLOCK EDGE
+                            </span>
+                          </div>
                         </div>
                       </div>
                     </div>
@@ -3550,6 +3885,188 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
           </div>
         </div>
       )}
+      {/* ======================================================== */}
+      {/* FLOATING ACTION BAR FOR MULTI-SELECT BATCH REPLACEMENT */}
+      {/* ======================================================== */}
+      {multiSelectMode && selectedPinIds.length > 0 && (
+        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 bg-slate-900/95 border border-cyan-500/80 shadow-2xl rounded-2xl px-6 py-3 flex items-center gap-4 animate-slideUp backdrop-blur-md">
+          <div className="flex items-center gap-2 text-cyan-300 font-mono text-xs font-bold">
+            <CheckSquare className="w-4 h-4 text-cyan-400" />
+            <span>เลือกแล้ว <b className="text-white text-sm">{selectedPinIds.length}</b> ตำแหน่ง</span>
+          </div>
+          <div className="h-4 w-px bg-white/20"></div>
+          <button
+            type="button"
+            onClick={() => {
+              setBatchTechnician('');
+              setBatchLotNumber('');
+              setBatchRemarks('');
+              setBatchPhotoUrl(null);
+              setBatchActionDateTime(getLocalDateTimeInputValue());
+              setIsBatchModalOpen(true);
+            }}
+            className="px-4 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-bold font-thai flex items-center gap-2 cursor-pointer shadow-lg active:scale-95 transition-all"
+          >
+            <Wrench className="w-4 h-4" />
+            <span>บันทึกเปลี่ยนหลายตำแหน่งพร้อมกัน (Batch Replace)</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setSelectedPinIds([])}
+            className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-thai cursor-pointer transition-all"
+          >
+            ล้างการเลือก
+          </button>
+        </div>
+      )}
+
+      {/* ======================================================== */}
+      {/* BATCH REPLACEMENT MODAL FOR MULTI-SELECTED PINS */}
+      {/* ======================================================== */}
+      {isBatchModalOpen && (
+        <div className="fixed inset-0 bg-black/80 backdrop-blur-md z-50 flex items-center justify-center p-4 animate-fadeIn">
+          <div className="bg-[#090d16] border border-cyan-500/40 rounded-3xl max-w-2xl w-full max-h-[90vh] overflow-y-auto shadow-2xl p-6 space-y-5 animate-scaleUp">
+            <div className="flex items-center justify-between border-b border-white/10 pb-4">
+              <div>
+                <h3 className="text-base font-bold text-white font-mono flex items-center gap-2">
+                  <Wrench className="w-5 h-5 text-cyan-400" />
+                  <span>บันทึกเปลี่ยนหลายตำแหน่งพร้อมกัน (Batch Replacement)</span>
+                </h3>
+                <p className="text-xs text-cyan-300 font-mono mt-1">
+                  Line {selectedLineId} • เลือกแล้ว <b className="text-white">{selectedPinIds.length}</b> ตำแหน่ง
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsBatchModalOpen(false)}
+                className="p-2 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white cursor-pointer transition-colors"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* List of selected pins preview */}
+            <div className="space-y-1.5">
+              <label className="text-xs font-mono text-slate-400 uppercase tracking-wider block">
+                ตำแหน่งที่เลือก ({selectedPinIds.length} รายการ):
+              </label>
+              <div className="max-h-28 overflow-y-auto bg-black/40 rounded-xl p-2.5 border border-white/10 flex flex-wrap gap-1.5 font-mono text-xs">
+                {selectedPinIds.map(id => {
+                  const p = pins.find(pin => pin.id === id);
+                  if (!p) return null;
+                  return (
+                    <span key={id} className="px-2 py-1 rounded bg-cyan-950/80 border border-cyan-500/40 text-cyan-300 flex items-center gap-1.5">
+                      <b>{p.pinCode}</b>
+                      <span className="text-slate-400 text-[10px]">({p.partName})</span>
+                    </span>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Action Type Selection */}
+            <div className="space-y-2">
+              <label className="text-xs font-mono text-slate-400 uppercase tracking-wider block">
+                ประเภทงาน (Action Type) *
+              </label>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 font-mono text-xs">
+                {[
+                  { type: 'REPLACE_NEW', label: 'เปลี่ยนอะไหล่ใหม่', desc: 'รีเซ็ตช็อต 0 - ตัดสต็อกอัตโนมัติ' },
+                  { type: 'INSTALL_REGROUND', label: 'ใส่อะไหล่เจียรแล้ว', desc: 'เปลี่ยนชิ้นสำรองที่สลับคมแล้ว' },
+                  { type: 'REGRIND', label: 'ส่งเจียรลับคม', desc: '+1 รอบเจียร & ออกใบงานคิว' },
+                  { type: 'BROKEN', label: 'แจ้งชำรุด (Broken)', desc: 'ขึ้นเตือนสีแดง - ตัดสต็อกอัตโนมัติ' },
+                  { type: 'INSPECT_ADJUST', label: 'ปรับตั้ง / ตรวจสอบ', desc: 'บันทึกเช็คระยะ ไม่รีเซ็ตช็อต' }
+                ].map(item => (
+                  <button
+                    key={item.type}
+                    type="button"
+                    onClick={() => setBatchActionType(item.type as PinActionType)}
+                    className={`p-3 rounded-2xl border text-left transition-all cursor-pointer flex flex-col justify-between ${
+                      batchActionType === item.type
+                        ? 'bg-cyan-950/80 border-cyan-400 text-white shadow-[0_0_12px_rgba(6,182,212,0.3)] ring-1 ring-cyan-400'
+                        : 'bg-white/[0.02] border-white/10 text-slate-300 hover:bg-white/[0.05]'
+                    }`}
+                  >
+                    <span className="font-bold">{item.label}</span>
+                    <span className="text-[10px] text-slate-400 mt-1">{item.desc}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Auto Stock Deduction Notice */}
+            {(batchActionType === 'REPLACE_NEW' || batchActionType === 'BROKEN') && (
+              <div className="p-3 rounded-xl bg-cyan-950/40 border border-cyan-500/40 text-cyan-300 text-xs font-mono flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 text-cyan-400 flex-shrink-0" />
+                <span>ตัดสต็อก Parts Stock อัตโนมัติ <b>(-{selectedPinIds.length} EA)</b> สำหรับตำแหน่งที่เลือกทั้งหมด</span>
+              </div>
+            )}
+
+            {/* Form Fields: Technician, Date, Lot, Remarks */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 font-mono text-xs">
+              <div className="space-y-1.5">
+                <label className="text-slate-400 block">ช่างซ่อม / ผู้บันทึก *</label>
+                <input
+                  type="text"
+                  value={batchTechnician}
+                  onChange={e => setBatchTechnician(e.target.value)}
+                  placeholder="ระบุชื่อช่าง..."
+                  className="w-full liquid-input bg-black/40 border border-white/20 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-cyan-400"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-slate-400 block">วัน-เวลาที่ดำเนินการ *</label>
+                <input
+                  type="datetime-local"
+                  value={batchActionDateTime}
+                  onChange={e => setBatchActionDateTime(e.target.value)}
+                  className="w-full liquid-input bg-black/40 border border-white/20 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-cyan-400"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-slate-400 block">Lot อะไหล่ (ถ้ามี)</label>
+                <input
+                  type="text"
+                  value={batchLotNumber}
+                  onChange={e => setBatchLotNumber(e.target.value)}
+                  placeholder="เช่น LOT-26-01"
+                  className="w-full liquid-input bg-black/40 border border-white/20 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-cyan-400"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-slate-400 block">หมายเหตุเพิ่มเติม (ไม่บังคับ)</label>
+                <input
+                  type="text"
+                  value={batchRemarks}
+                  onChange={e => setBatchRemarks(e.target.value)}
+                  placeholder="ระบุหมายเหตุ..."
+                  className="w-full liquid-input bg-black/40 border border-white/20 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-cyan-400"
+                />
+              </div>
+            </div>
+
+            {/* Modal Actions */}
+            <div className="flex items-center justify-end gap-3 pt-3 border-t border-white/10">
+              <button
+                type="button"
+                onClick={() => setIsBatchModalOpen(false)}
+                className="px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs cursor-pointer transition-colors"
+              >
+                ยกเลิก
+              </button>
+              <button
+                type="button"
+                onClick={handleExecuteBatchReplacement}
+                className="px-6 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-xs cursor-pointer shadow-lg transition-all flex items-center gap-2 active:scale-95"
+              >
+                <Wrench className="w-4 h-4" />
+                <span>บันทึกข้อมูลและเชื่อมโยงประวัติ ({selectedPinIds.length} ตำแหน่ง)</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* 1. Master Log Clear Modal */}
       <MasterLogClearModal
         isOpen={isClearLogModalOpen}
