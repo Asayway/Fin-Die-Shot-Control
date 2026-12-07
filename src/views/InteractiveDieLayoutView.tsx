@@ -68,7 +68,8 @@ import {
   MasterLogDeleteModal,
   loadStoredMasterLogs,
   saveStoredMasterLogs,
-  getLocalDateTimeInputValue
+  getLocalDateTimeInputValue,
+  getLocalizedActionLabel
 } from '../components/die/MasterLogModals';
 
 // Pin status definition: Strictly 3 industrial states (Active/Normal, Warning, Broken)
@@ -313,6 +314,8 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
   showLineSelector = true
 }) => {
   const { language } = useLanguage();
+  const isTH = language === 'TH';
+  const isKO = language === 'KO';
   const [selectedLineId, setSelectedLineId] = useState<ProductionLineId>(initialLineId);
 
   useEffect(() => {
@@ -1638,18 +1641,18 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
   // Export Master History to Excel (.xlsx)
   const handleExportCSV = () => {
     const data = masterHistoryLogs.map(log => ({
-      'Date & Time': log.dateTime,
-      'Line': `Line ${log.lineId}`,
-      'Stage': log.stageName,
-      'Position Code': log.pinCode,
-      'Tooling Part': log.partName,
-      'Action Taken': log.actionLabelTh || log.actionType,
-      'Machine Shot at Event': log.machineShot,
-      'Pin Accumulated Shot': log.pinShot,
-      'Technician': log.technician,
-      'Grind Depth (mm)': log.regrindDepthMm ?? '',
-      'Shim Thickness (mm)': log.shimThicknessMm ?? '',
-      'Remarks': log.remarks || '-'
+      [isTH ? 'วัน-เวลา' : isKO ? '일시' : 'Date & Time']: log.dateTime,
+      [isTH ? 'สายการผลิต' : isKO ? '라인' : 'Line']: `Line ${log.lineId}`,
+      [isTH ? 'สเตจ' : isKO ? '스테이지' : 'Stage']: log.stageName,
+      [isTH ? 'ตำแหน่ง' : isKO ? '위치 코드' : 'Position Code']: log.pinCode,
+      [isTH ? 'ชิ้นส่วนแม่พิมพ์' : isKO ? '금형 부품' : 'Tooling Part']: log.partName,
+      [isTH ? 'ประเภทงาน' : isKO ? '작업 유형' : 'Action Taken']: getLocalizedActionLabel(log.actionType, language),
+      [isTH ? 'Shot เครื่อง' : isKO ? '설비 타수' : 'Machine Shot at Event']: log.machineShot,
+      [isTH ? 'Shot ใช้งาน' : isKO ? '사용 타수' : 'Pin Accumulated Shot']: log.pinShot,
+      [isTH ? 'ช่างผู้บันทึก' : isKO ? '작업자' : 'Technician']: log.technician,
+      [isTH ? 'ความลึกเจียร (มม.)' : isKO ? '연마 깊이 (mm)' : 'Grind Depth (mm)']: log.regrindDepthMm ?? '',
+      [isTH ? 'แผ่นชิม (มม.)' : isKO ? '심 두께 (mm)' : 'Shim Thickness (mm)']: log.shimThicknessMm ?? '',
+      [isTH ? 'หมายเหตุ' : isKO ? '비고' : 'Remarks']: log.remarks || '-'
     }));
 
     const worksheet = XLSX.utils.json_to_sheet(data);
@@ -1727,8 +1730,10 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
 
     setFeedback({
       type: 'success',
-      message: language === 'TH' 
-        ? `ล้างประวัติ Master Log (${scope === 'ALL_LINES' ? 'ทุกไลน์ทั้งหมด' : `Line ${selectedLineId}`}) เรียบร้อยแล้ว` 
+      message: isTH
+        ? `ล้างประวัติ Master Log (${scope === 'ALL_LINES' ? 'ทุกไลน์ทั้งหมด' : `Line ${selectedLineId}`}) เรียบร้อยแล้ว`
+        : isKO
+        ? `마스터 이력이 초기화되었습니다 (${scope === 'ALL_LINES' ? '전체 라인' : `Line ${selectedLineId}`})`
         : `Master history cleared successfully (${scope === 'ALL_LINES' ? 'All Lines' : `Line ${selectedLineId}`})`
     });
     setTimeout(() => setFeedback(null), 3000);
@@ -1791,8 +1796,10 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
 
     setFeedback({
       type: 'success',
-      message: language === 'TH' 
-        ? `Set ประวัติของ Master Log สำเร็จแล้ว (${seededLogs.length} รายการ)` 
+      message: isTH
+        ? `Set ประวัติของ Master Log สำเร็จแล้ว (${seededLogs.length} รายการ)`
+        : isKO
+        ? `마스터 이력이 생성되었습니다 (${seededLogs.length}건)`
         : `Master history seeded successfully (${seededLogs.length} entries)`
     });
     setTimeout(() => setFeedback(null), 3000);
@@ -1834,8 +1841,10 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
 
     setFeedback({
       type: 'success',
-      message: language === 'TH'
+      message: isTH
         ? `บันทึกรายการ "${newLog.partName}" (${newLog.pinCode}) ลงใน Master Log เรียบร้อยแล้ว`
+        : isKO
+        ? `"${newLog.partName}" (${newLog.pinCode}) 이력이 마스터 이력에 등록되었습니다`
         : `Log entry for ${newLog.pinCode} recorded in Master Log`
     });
     setTimeout(() => setFeedback(null), 3000);
@@ -1890,7 +1899,11 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
 
     setFeedback({
       type: 'success',
-      message: language === 'TH' ? 'ลบรายการประวัติและซิงค์ข้อมูลเรียบร้อยแล้ว' : 'History log entry deleted and synced'
+      message: isTH
+        ? 'ลบรายการประวัติและซิงค์ข้อมูลเรียบร้อยแล้ว'
+        : isKO
+        ? '이력 항목이 삭제 및 동기화되었습니다'
+        : 'History log entry deleted and synced'
     });
     setTimeout(() => setFeedback(null), 2500);
   };
@@ -1977,7 +1990,11 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
 
     setFeedback({
       type: 'success',
-      message: 'อัปเดตและเชื่อมโยงประวัติย้อนหลังเรียบร้อยแล้ว'
+      message: isTH
+        ? 'อัปเดตและเชื่อมโยงประวัติย้อนหลังเรียบร้อยแล้ว'
+        : isKO
+        ? '이력이 수정 및 동기화되었습니다'
+        : 'History log updated and synced'
     });
     setTimeout(() => setFeedback(null), 2500);
   };
@@ -1997,11 +2014,15 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
             <div>
               <div className="flex items-center gap-2">
                 <h1 className="text-base sm:text-lg font-black text-white font-mono tracking-tight uppercase">
-                  DIE STAGES 2D MATRIX
+                  {isTH ? 'DIE STAGES 2D MATRIX' : isKO ? '금형 스테이지 2D 매트릭스' : 'DIE STAGES 2D MATRIX'}
                 </h1>
               </div>
               <div className="text-xs text-slate-400 font-thai">
-                ผังแม่พิมพ์เต็มชุดตามใบตรวจสอบแม่พิมพ์จริง (บันทึก Shot ล่าสุดของเครื่องทุกครั้งก่อนเปลี่ยน)
+                {isTH
+                  ? 'ผังแม่พิมพ์เต็มชุดตามใบตรวจสอบแม่พิมพ์จริง (บันทึก Shot ล่าสุดของเครื่องทุกครั้งก่อนเปลี่ยน)'
+                  : isKO
+                  ? '실제 금형 점검표 기준 전체 2D 도면 매트릭스 (교체 전 최신 설비 타수 필수 기록)'
+                  : 'Full progressive die matrix layout synced with check sheet (records latest machine shot on every change)'}
               </div>
             </div>
           </div>
@@ -2012,27 +2033,35 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
               <button
                 type="button"
                 onClick={() => setViewMode('DIE_LAYOUT')}
-                className={`liquid-pill flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-mono font-bold transition-all active:scale-95 ${
+                className={`liquid-pill flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-mono font-bold transition-all active:scale-95 cursor-pointer ${
                   viewMode === 'DIE_LAYOUT'
                     ? 'bg-gradient-to-r from-cyan-400 to-blue-500 text-slate-950 border-none shadow-[0_0_12px_rgba(6,182,212,0.4)] font-black'
                     : 'text-slate-300 hover:text-white bg-transparent border-transparent'
                 }`}
               >
                 <GridIcon className="w-3.5 h-3.5" />
-                <span>2D DIE LAYOUT</span>
+                <span>
+                  {isTH ? 'ผัง 2D แม่พิมพ์ (2D LAYOUT)' : isKO ? '2D 금형 도면' : '2D DIE LAYOUT'}
+                </span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setViewMode('MASTER_HISTORY')}
-                className={`liquid-pill flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-mono font-bold transition-all active:scale-95 ${
+                className={`liquid-pill flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-mono font-bold transition-all active:scale-95 cursor-pointer ${
                   viewMode === 'MASTER_HISTORY'
                     ? 'bg-gradient-to-r from-cyan-400 to-blue-500 text-slate-950 border-none shadow-[0_0_12px_rgba(6,182,212,0.4)] font-black'
                     : 'text-slate-300 hover:text-white bg-transparent border-transparent'
                 }`}
               >
                 <Clock className="w-3.5 h-3.5" />
-                <span>MASTER LOG ({masterHistoryLogs.length})</span>
+                <span>
+                  {isTH
+                    ? `ประวัติการเปลี่ยน (${masterHistoryLogs.length})`
+                    : isKO
+                    ? `마스터 이력 (${masterHistoryLogs.length})`
+                    : `MASTER LOG (${masterHistoryLogs.length})`}
+                </span>
               </button>
             </div>
           </div>
@@ -2044,7 +2073,12 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
             <div className="flex-1 min-w-[280px]">
               <LineFilterSelector
                 selectedLine={selectedLineId}
-                onSelectLine={line => setSelectedLineId(line)}
+                onSelectLine={line => {
+                  setSelectedLineId(line);
+                  if (viewMode === 'MASTER_HISTORY') {
+                    setViewMode('DIE_LAYOUT');
+                  }
+                }}
               />
             </div>
           )}
@@ -3204,10 +3238,10 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
                                   <button
                                     type="button"
                                     onClick={() => handleSaveEditedHistoryEntry(log)}
-                                    className="px-3 py-1 rounded bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-[10px] flex items-center gap-1 cursor-pointer"
+                                    className="px-3.5 py-1.5 rounded-lg bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-black text-[11px] border border-emerald-200 shadow-[0_0_12px_rgba(16,185,129,0.45)] flex items-center gap-1.5 cursor-pointer active:scale-95 transition-all"
                                   >
-                                    <Save className="w-3 h-3" />
-                                    <span>บันทึกการแก้ไข</span>
+                                    <Save className="w-3.5 h-3.5 stroke-[2.5]" />
+                                    <span>{isTH ? 'บันทึกการแก้ไข' : isKO ? '수정 저장' : 'Save Changes'}</span>
                                   </button>
                                 </div>
                               </div>
@@ -3216,7 +3250,7 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
                                 <div className="flex flex-wrap items-center justify-between gap-2">
                                   <div className="flex items-center gap-2 flex-wrap">
                                     <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${getActionBadgeStyle(log.actionType)}`}>
-                                      {log.actionType}
+                                      {getLocalizedActionLabel(log.actionType, language)}
                                     </span>
                                     {historyModalScope === 'STAGE' && (
                                       <span className="text-cyan-300 font-bold">{log.pinCode}</span>
@@ -3342,10 +3376,16 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
                   </button>
                   <button
                     type="submit"
-                    className="flex-1 sm:flex-initial liquid-pill px-6 py-2.5 rounded-full bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white text-xs font-mono font-bold shadow-[0_0_20px_rgba(6,182,212,0.4)] flex items-center justify-center gap-2 active:scale-95 cursor-pointer border-none min-h-[44px]"
+                    className="flex-1 sm:flex-initial liquid-pill px-6 py-2.5 rounded-full bg-emerald-400 hover:bg-emerald-300 text-slate-950 text-xs sm:text-sm font-mono font-black shadow-[0_0_24px_rgba(16,185,129,0.55)] border-2 border-emerald-200 flex items-center justify-center gap-2 active:scale-95 cursor-pointer min-h-[44px] transition-all"
                   >
-                    <CheckCircle2 className="w-4 h-4" />
-                    <span>บันทึกข้อมูลและเชื่อมโยงประวัติ</span>
+                    <Save className="w-4 h-4 stroke-[2.5]" />
+                    <span>
+                      {isTH
+                        ? 'บันทึกข้อมูลและเชื่อมโยงประวัติ'
+                        : isKO
+                        ? '저장 및 이력 연동'
+                        : 'Save & Link History'}
+                    </span>
                   </button>
                 </div>
               </form>
@@ -3594,10 +3634,16 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
                 </button>
                 <button
                   type="submit"
-                  className="liquid-pill px-6 py-2.5 rounded-full bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white text-xs font-mono font-bold shadow-[0_0_20px_rgba(16,185,129,0.4)] flex items-center gap-2 active:scale-95 cursor-pointer border-none"
+                  className="liquid-pill px-6 py-2.5 rounded-full bg-emerald-400 hover:bg-emerald-300 text-slate-950 text-xs sm:text-sm font-mono font-black shadow-[0_0_24px_rgba(16,185,129,0.55)] border-2 border-emerald-200 flex items-center gap-2 active:scale-95 cursor-pointer transition-all"
                 >
-                  <CheckCircle2 className="w-4 h-4" />
-                  <span>ยืนยันการทำบำรุงรักษายก Stage ({selectedStageForSwap.totalPins} ชิ้น)</span>
+                  <Save className="w-4 h-4 stroke-[2.5]" />
+                  <span>
+                    {isTH
+                      ? `บันทึกและยืนยันทำบำรุงรักษายก Stage (${selectedStageForSwap.totalPins} ชิ้น)`
+                      : isKO
+                      ? `스테이지 전체 저장 (${selectedStageForSwap.totalPins}개)`
+                      : `Save Stage Maintenance (${selectedStageForSwap.totalPins} pcs)`}
+                  </span>
                 </button>
               </div>
             </form>
@@ -3619,7 +3665,13 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
                   type="text"
                   value={historySearch}
                   onChange={e => setHistorySearch(e.target.value)}
-                  placeholder="ค้นหาประวัติ: รหัส, ช่าง, สาเหตุ..."
+                  placeholder={
+                    isTH
+                      ? 'ค้นหาประวัติ: รหัส, ช่าง, สาเหตุ...'
+                      : isKO
+                      ? '이력 검색: 코드, 작업자, 비고...'
+                      : 'Search logs: code, tech, remarks...'
+                  }
                   className="w-full bg-slate-950 border border-slate-700 rounded-lg pl-9 pr-3 py-2 text-xs font-mono text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-cyan-400"
                 />
               </div>
@@ -3630,7 +3682,9 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
                 onChange={e => setHistoryLineFilter(e.target.value)}
                 className="bg-[#090d16] border border-white/20 rounded-lg px-3 py-2 text-xs font-mono text-cyan-300 focus:outline-none focus:border-cyan-400 cursor-pointer shadow-sm font-bold"
               >
-                <option value="ALL" className="bg-[#090d16] text-white font-bold py-1">ทุกสายการผลิต (All Lines)</option>
+                <option value="ALL" className="bg-[#090d16] text-white font-bold py-1">
+                  {isTH ? 'ทุกสายการผลิต (All Lines)' : isKO ? '전체 생산 라인 (All Lines)' : 'All Lines'}
+                </option>
                 <option value="E1" className="bg-[#090d16] text-cyan-300 py-1">LINE E1 (Ø7 Slit)</option>
                 <option value="E2" className="bg-[#090d16] text-cyan-300 py-1">LINE E2 (Ø5 Slit)</option>
                 <option value="E3 SLIT" className="bg-[#090d16] text-cyan-300 py-1">LINE E3 SLIT (3P)</option>
@@ -3645,7 +3699,9 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
                 onChange={e => setHistoryStageFilter(e.target.value)}
                 className="bg-[#090d16] border border-white/20 rounded-lg px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-cyan-400 cursor-pointer shadow-sm"
               >
-                <option value="ALL" className="bg-[#090d16] text-white font-bold py-1">ทุก STAGE (All Stages)</option>
+                <option value="ALL" className="bg-[#090d16] text-white font-bold py-1">
+                  {isTH ? 'ทุก STAGE (All Stages)' : isKO ? '전체 스테이지 (All Stages)' : 'All Stages'}
+                </option>
                 {activeStageConfigs.map(s => (
                   <option key={s.stageId} value={s.stageId} className="bg-[#090d16] text-slate-100 py-1">{s.shortName}</option>
                 ))}
@@ -3656,14 +3712,30 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
                 onChange={e => setHistoryActionFilter(e.target.value)}
                 className="bg-[#090d16] border border-white/20 rounded-lg px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-cyan-400 cursor-pointer shadow-sm"
               >
-                <option value="ALL" className="bg-[#090d16] text-white font-bold py-1">ทุกประเภทการทำงาน (All Actions)</option>
-                <option value="REPLACE_NEW" className="bg-[#090d16] text-emerald-300 py-1">เปลี่ยนอะไหล่ใหม่ (Replace)</option>
-                <option value="INSTALL_REGROUND" className="bg-[#090d16] text-teal-300 py-1">ใส่อะไหล่เจียรแล้ว (Install Re-ground)</option>
-                <option value="REGRIND" className="bg-[#090d16] text-amber-300 py-1">ส่งเจียรลับคม (Regrind)</option>
-                <option value="BROKEN" className="bg-[#090d16] text-rose-300 py-1">แจ้งชำรุด (Broken)</option>
-                <option value="INSPECT_ADJUST" className="bg-[#090d16] text-sky-300 py-1">ปรับตั้ง/ตรวจสอบ (Inspect)</option>
-                <option value="RETROACTIVE_LOG" className="bg-[#090d16] text-indigo-300 py-1">บันทึกย้อนหลัง (Retroactive)</option>
-                <option value="SETUP_CHANGE" className="bg-[#090d16] text-purple-300 py-1">Toolroom Setup Overhaul</option>
+                <option value="ALL" className="bg-[#090d16] text-white font-bold py-1">
+                  {isTH ? 'ทุกประเภทการทำงาน (All Actions)' : isKO ? '전체 작업 유형 (All Actions)' : 'All Actions'}
+                </option>
+                <option value="REPLACE_NEW" className="bg-[#090d16] text-emerald-300 py-1">
+                  {getLocalizedActionLabel('REPLACE_NEW', language)}
+                </option>
+                <option value="INSTALL_REGROUND" className="bg-[#090d16] text-teal-300 py-1">
+                  {getLocalizedActionLabel('INSTALL_REGROUND', language)}
+                </option>
+                <option value="REGRIND" className="bg-[#090d16] text-amber-300 py-1">
+                  {getLocalizedActionLabel('REGRIND', language)}
+                </option>
+                <option value="BROKEN" className="bg-[#090d16] text-rose-300 py-1">
+                  {getLocalizedActionLabel('BROKEN', language)}
+                </option>
+                <option value="INSPECT_ADJUST" className="bg-[#090d16] text-sky-300 py-1">
+                  {getLocalizedActionLabel('INSPECT_ADJUST', language)}
+                </option>
+                <option value="RETROACTIVE_LOG" className="bg-[#090d16] text-indigo-300 py-1">
+                  {getLocalizedActionLabel('RETROACTIVE_LOG', language)}
+                </option>
+                <option value="SETUP_CHANGE" className="bg-[#090d16] text-purple-300 py-1">
+                  {getLocalizedActionLabel('SETUP_CHANGE', language)}
+                </option>
               </select>
 
               <DateRangeFilter
@@ -3684,10 +3756,16 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
                 type="button"
                 onClick={() => setIsSetLogModalOpen(true)}
                 className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-cyan-500/30 to-blue-500/30 hover:from-cyan-500/50 hover:to-blue-500/50 text-cyan-300 hover:text-white text-xs font-mono font-bold border border-cyan-500/50 flex items-center gap-1.5 cursor-pointer active:scale-95 transition-all shadow-[0_0_12px_rgba(6,182,212,0.25)]"
-                title="Set ประวัติมาตรฐานโรงงาน หรือบันทึกประวัติย้อนหลังด้วยตนเอง"
+                title={
+                  isTH
+                    ? 'Set ประวัติมาตรฐานโรงงาน หรือบันทึกประวัติย้อนหลังด้วยตนเอง'
+                    : isKO
+                    ? '표준 공장 이력 설정 또는 수동 이력 등록'
+                    : 'Set factory baseline logs or manually add history'
+                }
               >
                 <Sparkles className="w-4 h-4 text-cyan-400" />
-                <span>SET ประวัติ</span>
+                <span>{isTH ? 'SET ประวัติ' : isKO ? '이력 설정' : 'SET LOGS'}</span>
               </button>
 
               {/* Clear Master History button */}
@@ -3695,19 +3773,27 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
                 type="button"
                 onClick={() => setIsClearLogModalOpen(true)}
                 className="px-3.5 py-2 rounded-xl bg-rose-950/60 hover:bg-rose-900 text-rose-300 hover:text-rose-100 text-xs font-mono font-bold border border-rose-800/40 flex items-center gap-1.5 cursor-pointer active:scale-95 transition-all shadow-sm"
-                title="ล้างประวัติ Master Log เฉพาะไลน์หรือทุกไลน์"
+                title={
+                  isTH
+                    ? 'ล้างประวัติ Master Log เฉพาะไลน์หรือทุกไลน์'
+                    : isKO
+                    ? '현재 라인 또는 전체 라인 마스터 이력 초기화'
+                    : 'Clear Master Log for current or all lines'
+                }
               >
                 <Trash2 className="w-4 h-4 text-rose-400" />
-                <span>ล้างประวัติ</span>
+                <span>{isTH ? 'ล้างประวัติ' : isKO ? '이력 초기화' : 'CLEAR LOGS'}</span>
               </button>
 
               <button
                 type="button"
                 onClick={handleExportCSV}
-                className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-mono font-bold shadow-lg shadow-emerald-600/30 flex items-center gap-1.5 cursor-pointer active:scale-95 transition-all"
+                className="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-mono font-black shadow-lg shadow-emerald-600/30 flex items-center gap-1.5 cursor-pointer active:scale-95 transition-all border border-emerald-300"
               >
                 <FileSpreadsheet className="w-4 h-4" />
-                <span>EXPORT EXCEL (.XLSX)</span>
+                <span>
+                  {isTH ? 'ส่งออก EXCEL (.XLSX)' : isKO ? '엑셀 내보내기 (.XLSX)' : 'EXPORT EXCEL (.XLSX)'}
+                </span>
               </button>
             </div>
           </div>
@@ -3718,24 +3804,24 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
               <table className="w-full text-left border-collapse text-xs font-mono">
                 <thead>
                   <tr className="bg-slate-900/90 text-slate-400 border-b border-slate-800 text-[11px] uppercase tracking-wider">
-                    <th className="p-3">วัน-เวลา</th>
-                    <th className="p-3">Line & Stage</th>
-                    <th className="p-3">ตำแหน่ง (Pos)</th>
-                    <th className="p-3">ชิ้นส่วนแม่พิมพ์</th>
-                    <th className="p-3">ประเภทงาน</th>
-                    <th className="p-3 text-right">Shot เครื่อง</th>
-                    <th className="p-3 text-right">Shot ใช้งาน</th>
-                    <th className="p-3">ช่างผู้บันทึก</th>
-                    <th className="p-3">หลักฐานรูปถ่าย</th>
-                    <th className="p-3">หมายเหตุ</th>
-                    <th className="p-3 text-center text-rose-400">ลบ</th>
+                    <th className="p-3">{isTH ? 'วัน-เวลา' : isKO ? '일시' : 'DATE & TIME'}</th>
+                    <th className="p-3">{isTH ? 'ไลน์ & สเตจ' : isKO ? '라인 & 스테이지' : 'LINE & STAGE'}</th>
+                    <th className="p-3">{isTH ? 'ตำแหน่ง (POS)' : isKO ? '위치 (POS)' : 'POSITION (POS)'}</th>
+                    <th className="p-3">{isTH ? 'ชิ้นส่วนแม่พิมพ์' : isKO ? '금형 부품' : 'DIE PART'}</th>
+                    <th className="p-3">{isTH ? 'ประเภทงาน' : isKO ? '작업 유형' : 'ACTION TYPE'}</th>
+                    <th className="p-3 text-right">{isTH ? 'SHOT เครื่อง' : isKO ? '설비 타수' : 'MACHINE SHOT'}</th>
+                    <th className="p-3 text-right">{isTH ? 'SHOT ใช้งาน' : isKO ? '사용 타수' : 'USED SHOT'}</th>
+                    <th className="p-3">{isTH ? 'ช่างผู้บันทึก' : isKO ? '작업자' : 'TECHNICIAN'}</th>
+                    <th className="p-3">{isTH ? 'หลักฐานรูปถ่าย' : isKO ? '사진 증빙' : 'PHOTO'}</th>
+                    <th className="p-3">{isTH ? 'หมายเหตุ' : isKO ? '비고' : 'REMARKS'}</th>
+                    <th className="p-3 text-center text-rose-400">{isTH ? 'ลบ' : isKO ? '삭제' : 'DEL'}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/60">
                   {masterHistoryLogs.length > 0 ? (
                     masterHistoryLogs.map((log, idx) => (
                       <tr key={log.id || idx} className="hover:bg-slate-900/40 transition-colors">
-                        <td className="p-3 whitespace-nowrap text-slate-300">{log.dateTime}</td>
+                        <td className="p-3 whitespace-nowrap text-slate-300 tabular-nums">{log.dateTime}</td>
                         <td className="p-3 whitespace-nowrap">
                           <span className="font-bold text-cyan-300">Line {log.lineId}</span>
                           <span className="text-slate-400 block text-[10px]">{log.stageName}</span>
@@ -3744,7 +3830,7 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
                         <td className="p-3 text-slate-300">{log.partName}</td>
                         <td className="p-3 whitespace-nowrap">
                           <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${getActionBadgeStyle(log.actionType)}`}>
-                            {log.actionLabelTh || log.actionType}
+                            {getLocalizedActionLabel(log.actionType, language)}
                           </span>
                           {log.lotNumber && (
                             <span className="block text-[10px] text-amber-300 mt-0.5">Lot: {log.lotNumber}</span>
@@ -3759,7 +3845,11 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
                               type="button"
                               onClick={() => setActivePhotoModal({
                                 url: log.photoUrl!,
-                                title: `หลักฐานความเสียหาย: ${log.partName} (${log.pinCode})`,
+                                title: isTH
+                                  ? `หลักฐานความเสียหาย: ${log.partName} (${log.pinCode})`
+                                  : isKO
+                                  ? `파손 증빙 사진: ${log.partName} (${log.pinCode})`
+                                  : `Damage Evidence: ${log.partName} (${log.pinCode})`,
                                 subtitle: `Line ${log.lineId} • ${log.stageName} • Shot: ${formatShots(log.pinShot)}`,
                                 timestamp: log.dateTime,
                                 technician: log.technician,
@@ -3768,7 +3858,7 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
                               className="px-2 py-1 rounded bg-rose-950/80 hover:bg-rose-900 border border-rose-500/50 text-rose-300 text-[11px] font-bold flex items-center gap-1.5 transition-colors cursor-pointer shadow-sm active:scale-95"
                             >
                               <Camera className="w-3.5 h-3.5 text-rose-400" />
-                              <span>ดูรูปถ่าย</span>
+                              <span>{isTH ? 'ดูรูปถ่าย' : isKO ? '사진 보기' : 'View Photo'}</span>
                             </button>
                           ) : (
                             <span className="text-slate-600 text-[11px]">-</span>
@@ -3782,7 +3872,7 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
                             type="button"
                             onClick={() => setDeletingLog(log)}
                             className="p-1.5 rounded bg-rose-950/40 hover:bg-rose-900 border border-rose-800 text-rose-400 hover:text-rose-100 cursor-pointer transition-all inline-flex items-center justify-center active:scale-90"
-                            title={language === 'TH' ? 'ลบรายการนี้' : 'Delete log entry'}
+                            title={isTH ? 'ลบรายการนี้' : isKO ? '이 항목 삭제' : 'Delete log entry'}
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -3792,7 +3882,11 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
                   ) : (
                     <tr>
                       <td colSpan={11} className="p-8 text-center text-slate-500 font-thai">
-                        ไม่พบประวัติการซ่อมบำรุงตามเงื่อนไขที่เลือก
+                        {isTH
+                          ? 'ไม่พบประวัติการซ่อมบำรุงตามเงื่อนไขที่เลือก'
+                          : isKO
+                          ? '선택한 조건에 맞는 유지보수 이력이 없습니다'
+                          : 'No maintenance history logs found matching selected filters'}
                       </td>
                     </tr>
                   )}
@@ -3850,15 +3944,21 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
             <div className="p-4 sm:p-5 border-t border-slate-800 bg-slate-950/90 text-xs font-mono flex flex-wrap items-center justify-between gap-3">
               <div className="space-y-1">
                 <div className="text-slate-400 flex items-center gap-2">
-                  <span className="text-slate-500">บันทึกโดย:</span>
+                  <span className="text-slate-500">
+                    {isTH ? 'บันทึกโดย:' : isKO ? '기록자:' : 'Recorded by:'}
+                  </span>
                   <span className="text-slate-200 font-bold">{activePhotoModal.technician || 'N/A'}</span>
                   <span>•</span>
-                  <span className="text-slate-500">เวลา:</span>
+                  <span className="text-slate-500">
+                    {isTH ? 'เวลา:' : isKO ? '시간:' : 'Time:'}
+                  </span>
                   <span className="text-slate-300">{activePhotoModal.timestamp || '-'}</span>
                 </div>
                 {activePhotoModal.remarks && (
                   <div className="text-slate-300 font-thai text-[11px]">
-                    <span className="text-slate-500 font-mono">สาเหตุ/อาการ: </span>
+                    <span className="text-slate-500 font-mono">
+                      {isTH ? 'สาเหตุ/อาการ: ' : isKO ? '사유/비고: ' : 'Remarks: '}
+                    </span>
                     {activePhotoModal.remarks}
                   </div>
                 )}
@@ -3868,33 +3968,43 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
                 <a
                   href={activePhotoModal.url}
                   download={`Damage_Evidence_${Date.now()}.jpg`}
-                  className="px-4 py-2 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-bold flex items-center gap-1.5 transition-colors text-xs"
+                  className="px-4 py-2 rounded-full bg-emerald-400 hover:bg-emerald-300 text-slate-950 border border-emerald-200 font-black flex items-center gap-1.5 transition-colors text-xs"
                 >
-                  <FileSpreadsheet className="w-3.5 h-3.5 text-cyan-400" />
-                  <span>บันทึกรูปภาพ</span>
+                  <Save className="w-3.5 h-3.5" />
+                  <span>{isTH ? 'บันทึกรูปภาพ' : isKO ? '사진 저장' : 'Save Image'}</span>
                 </a>
                 <button
                   type="button"
                   onClick={() => setActivePhotoModal(null)}
-                  className="px-5 py-2 rounded-full bg-cyan-600 hover:bg-cyan-500 text-white font-bold transition-colors text-xs"
+                  className="px-5 py-2 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold transition-colors text-xs cursor-pointer"
                 >
-                  ปิดหน้าต่าง
+                  {isTH ? 'ปิดหน้าต่าง' : isKO ? '닫기' : 'Close'}
                 </button>
               </div>
             </div>
           </div>
         </div>
       )}
+
       {/* ======================================================== */}
-      {/* FLOATING ACTION BAR FOR MULTI-SELECT BATCH REPLACEMENT */}
+      {/* FLOATING ACTION BAR FOR MULTI-SELECT BATCH REPLACEMENT   */}
+      {/* (Visible strictly in 2D DIE LAYOUT view, hidden in Log) */}
       {/* ======================================================== */}
-      {multiSelectMode && selectedPinIds.length > 0 && (
-        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 bg-slate-900/95 border border-cyan-500/80 shadow-2xl rounded-2xl px-6 py-3 flex items-center gap-4 animate-slideUp backdrop-blur-md">
-          <div className="flex items-center gap-2 text-cyan-300 font-mono text-xs font-bold">
-            <CheckSquare className="w-4 h-4 text-cyan-400" />
-            <span>เลือกแล้ว <b className="text-white text-sm">{selectedPinIds.length}</b> ตำแหน่ง</span>
+      {viewMode === 'DIE_LAYOUT' && multiSelectMode && selectedPinIds.length > 0 && (
+        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 bg-slate-950/95 border-2 border-emerald-400/70 shadow-[0_12px_40px_rgba(0,0,0,0.85)] rounded-2xl px-5 sm:px-6 py-3 flex items-center gap-3 sm:gap-4 animate-slideUp backdrop-blur-md">
+          <div className="flex items-center gap-2 text-emerald-300 font-mono text-xs font-bold whitespace-nowrap">
+            <CheckSquare className="w-4 h-4 text-emerald-400" />
+            <span>
+              {isTH ? (
+                <>เลือกแล้ว <b className="text-white text-sm">{selectedPinIds.length}</b> ตำแหน่ง</>
+              ) : isKO ? (
+                <>선택됨 <b className="text-white text-sm">{selectedPinIds.length}</b>개 위치</>
+              ) : (
+                <>Selected <b className="text-white text-sm">{selectedPinIds.length}</b> positions</>
+              )}
+            </span>
           </div>
-          <div className="h-4 w-px bg-white/20"></div>
+          <div className="h-5 w-px bg-white/20"></div>
           <button
             type="button"
             onClick={() => {
@@ -3905,17 +4015,23 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
               setBatchActionDateTime(getLocalDateTimeInputValue());
               setIsBatchModalOpen(true);
             }}
-            className="px-4 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-bold font-thai flex items-center gap-2 cursor-pointer shadow-lg active:scale-95 transition-all"
+            className="px-5 py-2.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 text-xs sm:text-sm font-black font-thai flex items-center gap-2 cursor-pointer shadow-[0_0_24px_rgba(16,185,129,0.55)] border-2 border-emerald-200 active:scale-95 transition-all whitespace-nowrap"
           >
-            <Wrench className="w-4 h-4" />
-            <span>บันทึกเปลี่ยนหลายตำแหน่งพร้อมกัน (Batch Replace)</span>
+            <Save className="w-4 h-4 stroke-[2.5]" />
+            <span>
+              {isTH
+                ? 'บันทึกเปลี่ยนหลายตำแหน่งพร้อมกัน (Batch Replace)'
+                : isKO
+                ? '선택 위치 일괄 교체 저장 (Batch Replace)'
+                : 'Save Batch Replacement'}
+            </span>
           </button>
           <button
             type="button"
             onClick={() => setSelectedPinIds([])}
-            className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-thai cursor-pointer transition-all"
+            className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white text-xs font-thai cursor-pointer transition-all whitespace-nowrap"
           >
-            ล้างการเลือก
+            {isTH ? 'ล้างการเลือก' : isKO ? '선택 해제' : 'Clear'}
           </button>
         </div>
       )}
@@ -4057,10 +4173,16 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
               <button
                 type="button"
                 onClick={handleExecuteBatchReplacement}
-                className="px-6 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-xs cursor-pointer shadow-lg transition-all flex items-center gap-2 active:scale-95"
+                className="px-6 py-2.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-black text-xs sm:text-sm cursor-pointer shadow-[0_0_24px_rgba(16,185,129,0.55)] border-2 border-emerald-200 transition-all flex items-center gap-2 active:scale-95"
               >
-                <Wrench className="w-4 h-4" />
-                <span>บันทึกข้อมูลและเชื่อมโยงประวัติ ({selectedPinIds.length} ตำแหน่ง)</span>
+                <Save className="w-4 h-4 stroke-[2.5]" />
+                <span>
+                  {isTH
+                    ? `บันทึกข้อมูลและเชื่อมโยงประวัติ (${selectedPinIds.length} ตำแหน่ง)`
+                    : isKO
+                    ? `일괄 저장 및 이력 연동 (${selectedPinIds.length}개 위치)`
+                    : `Save & Link History (${selectedPinIds.length} positions)`}
+                </span>
               </button>
             </div>
           </div>

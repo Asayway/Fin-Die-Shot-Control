@@ -14,12 +14,39 @@ import {
   Wrench, 
   FileText,
   Clock,
-  ShieldCheck
+  ShieldCheck,
+  Save
 } from 'lucide-react';
 import { ProductionLineId } from '../../types';
 import { PinHistoryEntry, getLineStageConfigs } from '../../views/InteractiveDieLayoutView';
-import { formatShots } from '../../services/calculationService';
 import { storageService } from '../../services/storageService';
+import { useLanguage, LanguageCode } from '../../i18n';
+
+export const getLocalizedActionLabel = (
+  actionType: PinHistoryEntry['actionType'],
+  lang: LanguageCode
+): string => {
+  const isTH = lang === 'TH';
+  const isKO = lang === 'KO';
+  switch (actionType) {
+    case 'REPLACE_NEW':
+      return isTH ? 'เปลี่ยนอะไหล่ใหม่' : isKO ? '신품 교체' : 'Replace New';
+    case 'INSTALL_REGROUND':
+      return isTH ? 'ใส่อะไหล่เจียรแล้ว' : isKO ? '연마품 장착' : 'Install Re-ground';
+    case 'REGRIND':
+      return isTH ? 'ส่งเจียรลับคม' : isKO ? '연마 의뢰' : 'Regrind';
+    case 'BROKEN':
+      return isTH ? 'แจ้งชำรุด / แตกหัก' : isKO ? '파손 / 불량' : 'Broken Alert';
+    case 'INSPECT_ADJUST':
+      return isTH ? 'ปรับตั้ง / ตรวจสอบ' : isKO ? '점검 / 조정' : 'Inspect / Adjust';
+    case 'RETROACTIVE_LOG':
+      return isTH ? 'บันทึกประวัติย้อนหลัง' : isKO ? '소급 기록' : 'Retroactive Log';
+    case 'SETUP_CHANGE':
+      return isTH ? 'ปรับตั้งแม่พิมพ์ยกชุด' : isKO ? '금형 셋업 오버홀' : 'Toolroom Setup Overhaul';
+    default:
+      return String(actionType);
+  }
+};
 
 export const MASTER_LOGS_STORAGE_KEY = 'findie_master_history_logs_v2';
 
@@ -189,10 +216,14 @@ export const MasterLogClearModal: React.FC<ClearModalProps> = ({
   selectedLineId,
   onConfirmClear
 }) => {
+  const { language } = useLanguage();
   const [scope, setScope] = useState<'CURRENT_LINE' | 'ALL_LINES'>('CURRENT_LINE');
   const [clearSystemReplacements, setClearSystemReplacements] = useState(false);
 
   if (!isOpen) return null;
+
+  const isTH = language === 'TH';
+  const isKO = language === 'KO';
 
   return (
     <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-5 font-mono animate-fadeIn">
@@ -203,16 +234,22 @@ export const MasterLogClearModal: React.FC<ClearModalProps> = ({
               <Trash2 className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-base font-extrabold text-white">ล้างประวัติ Master Log</h2>
+              <h2 className="text-base font-extrabold text-white">
+                {isTH ? 'ล้างประวัติ Master Log' : isKO ? '마스터 이력 초기화' : 'Clear Master Log History'}
+              </h2>
               <p className="text-xs text-slate-400 font-sans mt-0.5">
-                เลือกขอบเขตข้อมูลประวัติการซ่อมบำรุงและเปลี่ยนอะไหล่ที่ต้องการล้าง
+                {isTH
+                  ? 'เลือกขอบเขตข้อมูลประวัติการซ่อมบำรุงและเปลี่ยนอะไหล่ที่ต้องการล้าง'
+                  : isKO
+                  ? '초기화할 유지보수 및 부품 교체 이력 범위를 선택하세요'
+                  : 'Select the scope of maintenance and replacement logs to clear'}
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-white/10"
+            className="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-white/10 cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -222,13 +259,27 @@ export const MasterLogClearModal: React.FC<ClearModalProps> = ({
         <div className="p-3 bg-rose-950/40 border border-rose-500/40 rounded-xl text-xs text-rose-200 flex items-start gap-2.5">
           <AlertTriangle className="w-4 h-4 text-rose-400 flex-shrink-0 mt-0.5" />
           <div className="font-sans leading-relaxed">
-            <b>คำเตือน:</b> การล้างประวัติจะไม่สามารถกู้คืนได้ ประวัติการเปลี่ยนอะไหล่และงานเจียรลับคมของชิ้นส่วนจะถูกล้างเป็น 0 รายการ
+            {isTH ? (
+              <>
+                <b>คำเตือน:</b> การล้างประวัติจะไม่สามารถกู้คืนได้ ประวัติการเปลี่ยนอะไหล่และงานเจียรลับคมของชิ้นส่วนจะถูกล้างเป็น 0 รายการ
+              </>
+            ) : isKO ? (
+              <>
+                <b>경고:</b> 이력을 초기화하면 복구할 수 없으며, 모든 부품 교체 및 연마 기록이 0건으로 재설정됩니다.
+              </>
+            ) : (
+              <>
+                <b>Warning:</b> Clearing history cannot be undone. Part replacement and regrind history records will be reset to 0 entries.
+              </>
+            )}
           </div>
         </div>
 
         {/* Scope Selection */}
         <div className="space-y-2.5">
-          <label className="text-xs font-bold text-slate-300 block">เลือกขอบเขตที่ต้องการล้าง:</label>
+          <label className="text-xs font-bold text-slate-300 block">
+            {isTH ? 'เลือกขอบเขตที่ต้องการล้าง:' : isKO ? '초기화 범위 선택:' : 'Select clear scope:'}
+          </label>
 
           <label className={`flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition-all ${
             scope === 'CURRENT_LINE'
@@ -243,9 +294,19 @@ export const MasterLogClearModal: React.FC<ClearModalProps> = ({
               className="mt-0.5 text-rose-500 focus:ring-rose-500"
             />
             <div>
-              <span className="font-bold text-xs">ล้างเฉพาะไลน์ปัจจุบัน (Line {selectedLineId})</span>
+              <span className="font-bold text-xs">
+                {isTH
+                  ? `ล้างเฉพาะไลน์ปัจจุบัน (Line ${selectedLineId})`
+                  : isKO
+                  ? `현재 라인만 초기화 (Line ${selectedLineId})`
+                  : `Clear Current Line Only (Line ${selectedLineId})`}
+              </span>
               <p className="text-[11px] text-slate-400 font-sans mt-0.5">
-                ล้างประวัติการเปลี่ยน/ซ่อมบำรุงเฉพาะชิ้นส่วนในแม่พิมพ์สายการผลิต {selectedLineId} เท่านั้น
+                {isTH
+                  ? `ล้างประวัติการเปลี่ยน/ซ่อมบำรุงเฉพาะชิ้นส่วนในแม่พิมพ์สายการผลิต ${selectedLineId} เท่านั้น`
+                  : isKO
+                  ? `${selectedLineId} 생산 라인 금형 부품의 교체/유지보수 이력만 삭제합니다`
+                  : `Clear replacement and maintenance logs only for production line ${selectedLineId}`}
               </p>
             </div>
           </label>
@@ -263,9 +324,19 @@ export const MasterLogClearModal: React.FC<ClearModalProps> = ({
               className="mt-0.5 text-rose-500 focus:ring-rose-500"
             />
             <div>
-              <span className="font-bold text-xs text-rose-300">ล้างประวัติทุกไลน์ทั้งหมด (All Lines E1 - E5)</span>
+              <span className="font-bold text-xs text-rose-300">
+                {isTH
+                  ? 'ล้างประวัติทุกไลน์ทั้งหมด (All Lines E1 - E5)'
+                  : isKO
+                  ? '전체 라인 이력 초기화 (All Lines E1 - E5)'
+                  : 'Clear All Lines (All Lines E1 - E5)'}
+              </span>
               <p className="text-[11px] text-slate-400 font-sans mt-0.5">
-                รีเซ็ตและล้างประวัติ Master Log ของทุกสายการผลิตในโรงงานให้ว่างเปล่า 0 รายการ
+                {isTH
+                  ? 'รีเซ็ตและล้างประวัติ Master Log ของทุกสายการผลิตในโรงงานให้ว่างเปล่า 0 รายการ'
+                  : isKO
+                  ? '공장 내 모든 생산 라인의 마스터 이력을 0건으로 초기화합니다'
+                  : 'Reset and clear Master Log records across all production lines'}
               </p>
             </div>
           </label>
@@ -280,7 +351,11 @@ export const MasterLogClearModal: React.FC<ClearModalProps> = ({
             className="rounded text-rose-500 focus:ring-rose-500"
           />
           <span className="text-slate-300 font-sans">
-            ล้างประวัติการเปลี่ยนอะไหล่ในฐานข้อมูลระบบกลาง (System Replacement History) ด้วย
+            {isTH
+              ? 'ล้างประวัติการเปลี่ยนอะไหล่ในฐานข้อมูลระบบกลาง (System Replacement History) ด้วย'
+              : isKO
+              ? '시스템 중앙 교체 이력(System Replacement History)도 함께 초기화'
+              : 'Also clear records in central System Replacement History'}
           </span>
         </label>
 
@@ -289,9 +364,9 @@ export const MasterLogClearModal: React.FC<ClearModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 text-xs font-bold text-slate-400 hover:text-white rounded-xl hover:bg-white/[0.08] transition-all"
+            className="px-4 py-2 text-xs font-bold text-slate-400 hover:text-white rounded-xl hover:bg-white/[0.08] transition-all cursor-pointer"
           >
-            ยกเลิก
+            {isTH ? 'ยกเลิก' : isKO ? '취소' : 'Cancel'}
           </button>
           <button
             type="button"
@@ -299,10 +374,12 @@ export const MasterLogClearModal: React.FC<ClearModalProps> = ({
               onConfirmClear(scope, clearSystemReplacements);
               onClose();
             }}
-            className="px-5 py-2 text-xs font-black bg-rose-600 hover:bg-rose-500 text-white rounded-xl shadow-[0_0_15px_rgba(244,63,94,0.5)] flex items-center gap-1.5 active:scale-95 transition-all"
+            className="px-5 py-2 text-xs font-black bg-rose-600 hover:bg-rose-500 text-white rounded-xl shadow-[0_0_15px_rgba(244,63,94,0.5)] flex items-center gap-1.5 active:scale-95 transition-all cursor-pointer"
           >
             <Trash2 className="w-4 h-4" />
-            <span>ยืนยันการล้างประวัติ</span>
+            <span>
+              {isTH ? 'ยืนยันการล้างประวัติ' : isKO ? '이력 초기화 확인' : 'Confirm Clear Logs'}
+            </span>
           </button>
         </div>
       </div>
@@ -328,6 +405,7 @@ export const MasterLogSetModal: React.FC<SetModalProps> = ({
   onApplySeed,
   onAddManualLog
 }) => {
+  const { language } = useLanguage();
   const [activeTab, setActiveTab] = useState<'SEED' | 'MANUAL'>('SEED');
 
   // Seed tab state
@@ -343,11 +421,14 @@ export const MasterLogSetModal: React.FC<SetModalProps> = ({
   const [manualAction, setManualAction] = useState<PinHistoryEntry['actionType']>('REPLACE_NEW');
   const [manualMachineShot, setManualMachineShot] = useState<number>(1500000);
   const [manualPinShot, setManualPinShot] = useState<number>(350000);
-  const [manualTechnician, setManualTechnician] = useState<string>('ช่างสมชาย (Toolroom Lead)');
-  const [manualRemarks, setManualRemarks] = useState<string>('เปลี่ยนอะไหล่ตามรอบอายุการใช้งาน (Preventive Maintenance Schedule)');
+  const [manualTechnician, setManualTechnician] = useState<string>('Somchai (Toolroom Lead)');
+  const [manualRemarks, setManualRemarks] = useState<string>('Preventive Maintenance Schedule');
   const [manualDateTime, setManualDateTime] = useState<string>(() => getLocalDateTimeInputValue());
   const [manualRegrindDepth, setManualRegrindDepth] = useState<number>(0.20);
   const [manualShim, setManualShim] = useState<number>(0.20);
+
+  const isTH = language === 'TH';
+  const isKO = language === 'KO';
 
   // Update part name when stage changes
   const handleStageChange = (stageId: string) => {
@@ -366,7 +447,7 @@ export const MasterLogSetModal: React.FC<SetModalProps> = ({
       generated = generated.map(g => ({
         ...g,
         actionType: 'REGRIND',
-        actionLabelTh: 'ส่งเจียรลับคม (Regrind)',
+        actionLabelTh: getLocalizedActionLabel('REGRIND', language),
         regrindDepthMm: 0.20,
         shimThicknessMm: 0.20,
         remarks: 'เจียรลับคมใบมีดและคมตัดตามรอบ (Standard Regrind Cycle)'
@@ -375,7 +456,7 @@ export const MasterLogSetModal: React.FC<SetModalProps> = ({
       generated = generated.map(g => ({
         ...g,
         actionType: 'BROKEN',
-        actionLabelTh: 'แจ้งชำรุด / แตกหัก (Broken Alert)',
+        actionLabelTh: getLocalizedActionLabel('BROKEN', language),
         remarks: 'ตรวจพบบิ่นแตกร้าวระหว่างผลิต เปลี่ยนอะไหล่เร่งด่วน (Emergency Replacement)'
       }));
     }
@@ -385,17 +466,7 @@ export const MasterLogSetModal: React.FC<SetModalProps> = ({
 
   const handleExecuteManual = (e: React.FormEvent) => {
     e.preventDefault();
-    const actionLabelMap: Record<string, string> = {
-      REPLACE_NEW: 'เปลี่ยนอะไหล่ใหม่ (Replace New)',
-      INSTALL_REGROUND: 'ใส่อะไหล่เจียรแล้ว (Install Re-ground)',
-      REGRIND: 'ส่งเจียรลับคม (Regrind)',
-      BROKEN: 'แจ้งชำรุด / แตกหัก (Broken Alert)',
-      INSPECT_ADJUST: 'ปรับตั้ง / ทำความสะอาด / ตรวจสอบ (Inspect)',
-      RETROACTIVE_LOG: 'บันทึกประวัติย้อนหลัง (Retroactive Log)',
-      SETUP_CHANGE: 'Toolroom Setup Overhaul'
-    };
-    const actionLabelTh = actionLabelMap[manualAction] || manualAction;
-
+    const actionLabelTh = getLocalizedActionLabel(manualAction, 'TH');
     const stageObj = stages.find(s => s.stageId === manualStageId);
 
     const newLog: PinHistoryEntry = {
@@ -433,16 +504,22 @@ export const MasterLogSetModal: React.FC<SetModalProps> = ({
               <Sparkles className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-sm sm:text-base font-extrabold text-white">Set ประวัติของ Master Log</h2>
+              <h2 className="text-sm sm:text-base font-extrabold text-white">
+                {isTH ? 'Set ประวัติของ Master Log' : isKO ? '마스터 이력 설정 및 등록' : 'Configure & Add Master Log'}
+              </h2>
               <p className="text-[11px] text-slate-400 font-sans mt-0.5">
-                กำหนดชุดประวัติเริ่มต้น (Seed Data) หรือเพิ่มรายการประวัติย้อนหลังด้วยตนเอง
+                {isTH
+                  ? 'กำหนดชุดประวัติเริ่มต้น (Seed Data) หรือเพิ่มรายการประวัติย้อนหลังด้วยตนเอง'
+                  : isKO
+                  ? '표준 초기 이력 데이터를 생성하거나 수동 이력을 직접 등록합니다'
+                  : 'Generate factory baseline seed data or manually record a maintenance log'}
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-white/10"
+            className="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-white/10 cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -460,7 +537,9 @@ export const MasterLogSetModal: React.FC<SetModalProps> = ({
             }`}
           >
             <Sparkles className="w-3.5 h-3.5" />
-            <span>Set ประวัติมาตรฐาน (Seed Factory Logs)</span>
+            <span>
+              {isTH ? 'Set ประวัติมาตรฐาน (Seed Logs)' : isKO ? '표준 이력 생성 (Seed)' : 'Seed Factory Logs'}
+            </span>
           </button>
           <button
             type="button"
@@ -472,7 +551,9 @@ export const MasterLogSetModal: React.FC<SetModalProps> = ({
             }`}
           >
             <Plus className="w-3.5 h-3.5" />
-            <span>+ บันทึกประวัติย้อนหลัง (Add Manual Log)</span>
+            <span>
+              {isTH ? '+ บันทึกประวัติย้อนหลัง (Manual)' : isKO ? '+ 수동 이력 등록 (Manual)' : '+ Add Manual Log'}
+            </span>
           </button>
         </div>
 
@@ -483,16 +564,28 @@ export const MasterLogSetModal: React.FC<SetModalProps> = ({
               <div className="p-3 bg-cyan-950/30 border border-cyan-500/30 rounded-xl space-y-1 text-slate-300 font-sans">
                 <span className="font-bold text-cyan-300 flex items-center gap-1.5 font-mono">
                   <ShieldCheck className="w-4 h-4 text-cyan-400" />
-                  <span>ระบบจำลองประวัติมาตรฐานโรงงาน (Standard Baseline Generator)</span>
+                  <span>
+                    {isTH
+                      ? 'ระบบจำลองประวัติมาตรฐานโรงงาน (Standard Baseline Generator)'
+                      : isKO
+                      ? '공장 표준 기준 이력 생성기 (Standard Baseline Generator)'
+                      : 'Standard Factory Baseline Log Generator'}
+                  </span>
                 </span>
                 <p className="text-[11px] text-slate-400 leading-relaxed mt-1">
-                  ระบบจะสร้างชุดข้อมูลประวัติการซ่อมบำรุงที่สมจริง ครอบคลุมทั้งงานเปลี่ยนใหม่ (Replace), เจียรลับคม (Regrind), และแจ้งชำรุด (Broken) พร้อมยอดช็อต วันที่ และชื่อช่างผู้บันทึกอย่างสมบูรณ์
+                  {isTH
+                    ? 'ระบบจะสร้างชุดข้อมูลประวัติการซ่อมบำรุงที่สมจริง ครอบคลุมทั้งงานเปลี่ยนใหม่ (Replace), เจียรลับคม (Regrind), และแจ้งชำรุด (Broken) พร้อมยอดช็อต วันที่ และชื่อช่างผู้บันทึกอย่างสมบูรณ์'
+                    : isKO
+                    ? '신품 교체, 연마, 파손 알림을 포함한 표준 유지보수 이력 데이터를 타수, 일시, 작업자와 함께 생성합니다.'
+                    : 'Generates realistic factory maintenance logs covering Replace, Regrind, and Broken events with shot counts, timestamps, and technicians.'}
                 </p>
               </div>
 
               {/* Scope Selection */}
               <div className="space-y-2">
-                <label className="font-bold text-slate-300 block">เลือกสายการผลิตที่ต้องการ Set ประวัติ:</label>
+                <label className="font-bold text-slate-300 block">
+                  {isTH ? 'เลือกสายการผลิตที่ต้องการ Set ประวัติ:' : isKO ? '이력을 설정할 라인 선택:' : 'Select target production line:'}
+                </label>
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
@@ -503,7 +596,7 @@ export const MasterLogSetModal: React.FC<SetModalProps> = ({
                         : 'bg-black/30 border-white/10 text-slate-400 hover:text-slate-200'
                     }`}
                   >
-                    <div className="text-xs">เฉพาะไลน์ปัจจุบัน</div>
+                    <div className="text-xs">{isTH ? 'เฉพาะไลน์ปัจจุบัน' : isKO ? '현재 라인만' : 'Current Line Only'}</div>
                     <div className="text-sm font-black text-cyan-300 mt-0.5">Line {selectedLineId}</div>
                   </button>
 
@@ -516,7 +609,7 @@ export const MasterLogSetModal: React.FC<SetModalProps> = ({
                         : 'bg-black/30 border-white/10 text-slate-400 hover:text-slate-200'
                     }`}
                   >
-                    <div className="text-xs">ทุกไลน์พร้อมกัน</div>
+                    <div className="text-xs">{isTH ? 'ทุกไลน์พร้อมกัน' : isKO ? '모든 라인 일괄' : 'All Lines'}</div>
                     <div className="text-sm font-black text-amber-300 mt-0.5">All Lines (E1 - E5)</div>
                   </button>
                 </div>
@@ -524,7 +617,9 @@ export const MasterLogSetModal: React.FC<SetModalProps> = ({
 
               {/* Preset Style */}
               <div className="space-y-2">
-                <label className="font-bold text-slate-300 block">เลือกรูปแบบชุดประวัติ:</label>
+                <label className="font-bold text-slate-300 block">
+                  {isTH ? 'เลือกรูปแบบชุดประวัติ:' : isKO ? '이력 프리셋 유형 선택:' : 'Select log preset type:'}
+                </label>
                 <div className="space-y-2">
                   <label className={`flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition-all ${
                     seedType === 'STANDARD'
@@ -539,9 +634,15 @@ export const MasterLogSetModal: React.FC<SetModalProps> = ({
                       className="mt-0.5 text-cyan-500 focus:ring-cyan-500"
                     />
                     <div>
-                      <span className="font-bold text-xs text-slate-200">ชุดประวัติมาตรฐานโรงงาน (Standard Mix)</span>
+                      <span className="font-bold text-xs text-slate-200">
+                        {isTH ? 'ชุดประวัติมาตรฐานโรงงาน (Standard Mix)' : isKO ? '공장 표준 혼합 이력 (Standard Mix)' : 'Factory Standard Mix'}
+                      </span>
                       <p className="text-[11px] text-slate-400 font-sans mt-0.5">
-                        ผสมผสานงานเปลี่ยนอะไหล่ใหม่ (Replace), ส่งเจียรลับคม (Regrind) และการตรวจเช็ค Alignment ครบทุก Stage
+                        {isTH
+                          ? 'ผสมผสานงานเปลี่ยนอะไหล่ใหม่ (Replace), ส่งเจียรลับคม (Regrind) และการตรวจเช็ค Alignment ครบทุก Stage'
+                          : isKO
+                          ? '신품 교체, 연마 및 전 공정 얼라인먼트 점검 기록을 균형 있게 생성합니다'
+                          : 'Balanced mix of replacements, regrinds, and alignment inspections across stages'}
                       </p>
                     </div>
                   </label>
@@ -559,9 +660,15 @@ export const MasterLogSetModal: React.FC<SetModalProps> = ({
                       className="mt-0.5 text-cyan-500 focus:ring-cyan-500"
                     />
                     <div>
-                      <span className="font-bold text-xs text-cyan-300">ชุดประวัติเน้นงานเจียรลับคม (Regrind & Sharpening Focus)</span>
+                      <span className="font-bold text-xs text-cyan-300">
+                        {isTH ? 'ชุดประวัติเน้นงานเจียรลับคม (Regrind Focus)' : isKO ? '연마 작업 중심 이력 (Regrind Focus)' : 'Regrind & Sharpening Focus'}
+                      </span>
                       <p className="text-[11px] text-slate-400 font-sans mt-0.5">
-                        เน้นบันทึกงานเจียรลับคมของใบมีด Slit และคมตัด พร้อมระบุค่าความลึก (Depth) และแผ่นชิม (Shim)
+                        {isTH
+                          ? 'เน้นบันทึกงานเจียรลับคมของใบมีด Slit และคมตัด พร้อมระบุค่าความลึก (Depth) และแผ่นชิม (Shim)'
+                          : isKO
+                          ? '슬릿 블레이드 연마 깊이(Depth) 및 심(Shim) 데이터 중심 기록을 생성합니다'
+                          : 'Focuses on blade & cutting edge regrind logs with depth and shim specs'}
                       </p>
                     </div>
                   </label>
@@ -579,9 +686,15 @@ export const MasterLogSetModal: React.FC<SetModalProps> = ({
                       className="mt-0.5 text-cyan-500 focus:ring-cyan-500"
                     />
                     <div>
-                      <span className="font-bold text-xs text-rose-300">ชุดประวัติงานชำรุดและการเปลี่ยนเร่งด่วน (Defect & Incident Focus)</span>
+                      <span className="font-bold text-xs text-rose-300">
+                        {isTH ? 'ชุดประวัติงานชำรุดและการเปลี่ยนเร่งด่วน (Defect Focus)' : isKO ? '파손 및 긴급 교체 이력 (Defect Focus)' : 'Defect & Incident Focus'}
+                      </span>
                       <p className="text-[11px] text-slate-400 font-sans mt-0.5">
-                        จำลองกรณีเข็มหัก บิ่น แตก เพื่อทดสอบระบบการแจ้งเตือนชิ้นส่วนชำรุดและการเปลี่ยนอะไหล่เร่งด่วน
+                        {isTH
+                          ? 'จำลองกรณีเข็มหัก บิ่น แตก เพื่อทดสอบระบบการแจ้งเตือนชิ้นส่วนชำรุดและการเปลี่ยนอะไหล่เร่งด่วน'
+                          : isKO
+                          ? '펀치 파손 및 긴급 교체 시나리오 이력을 생성하여 경보 흐름을 테스트합니다'
+                          : 'Simulates broken/chipped punches to validate emergency alerts and replacements'}
                       </p>
                     </div>
                   </label>
@@ -593,7 +706,9 @@ export const MasterLogSetModal: React.FC<SetModalProps> = ({
               <div className="grid grid-cols-2 gap-3">
                 {/* Line */}
                 <div>
-                  <label className="text-[11px] font-bold text-slate-300 block mb-1">สายการผลิต (Line):</label>
+                  <label className="text-[11px] font-bold text-slate-300 block mb-1">
+                    {isTH ? 'สายการผลิต (Line):' : isKO ? '생산 라인 (Line):' : 'Production Line:'}
+                  </label>
                   <select
                     value={manualLineId}
                     onChange={e => {
@@ -615,7 +730,9 @@ export const MasterLogSetModal: React.FC<SetModalProps> = ({
 
                 {/* Stage */}
                 <div>
-                  <label className="text-[11px] font-bold text-slate-300 block mb-1">Stage แม่พิมพ์:</label>
+                  <label className="text-[11px] font-bold text-slate-300 block mb-1">
+                    {isTH ? 'Stage แม่พิมพ์:' : isKO ? '금형 스테이지:' : 'Die Stage:'}
+                  </label>
                   <select
                     value={manualStageId}
                     onChange={e => handleStageChange(e.target.value)}
@@ -631,12 +748,14 @@ export const MasterLogSetModal: React.FC<SetModalProps> = ({
               <div className="grid grid-cols-2 gap-3">
                 {/* Pin / Position Code */}
                 <div>
-                  <label className="text-[11px] font-bold text-slate-300 block mb-1">ตำแหน่ง (Position / Block):</label>
+                  <label className="text-[11px] font-bold text-slate-300 block mb-1">
+                    {isTH ? 'ตำแหน่ง (Position / Block):' : isKO ? '위치 / 블록 코드:' : 'Position / Block:'}
+                  </label>
                   <input
                     type="text"
                     value={manualPinCode}
                     onChange={e => setManualPinCode(e.target.value)}
-                    placeholder="เช่น P01, B01, หรือ ALL"
+                    placeholder="P01, B01, ALL"
                     required
                     className="w-full bg-slate-950 border border-slate-700 rounded-xl p-2 text-xs font-mono text-slate-100"
                   />
@@ -644,12 +763,14 @@ export const MasterLogSetModal: React.FC<SetModalProps> = ({
 
                 {/* Part Name */}
                 <div>
-                  <label className="text-[11px] font-bold text-slate-300 block mb-1">ชื่อชิ้นส่วน (Part Name):</label>
+                  <label className="text-[11px] font-bold text-slate-300 block mb-1">
+                    {isTH ? 'ชื่อชิ้นส่วน (Part Name):' : isKO ? '부품명 (Part Name):' : 'Part Name:'}
+                  </label>
                   <input
                     type="text"
                     value={manualPartName}
                     onChange={e => setManualPartName(e.target.value)}
-                    placeholder="เช่น Punch Pin Ø7"
+                    placeholder="Punch Pin Ø7"
                     required
                     className="w-full bg-slate-950 border border-slate-700 rounded-xl p-2 text-xs font-mono text-slate-100"
                   />
@@ -659,31 +780,35 @@ export const MasterLogSetModal: React.FC<SetModalProps> = ({
               <div className="grid grid-cols-2 gap-3">
                 {/* Action Type */}
                 <div>
-                  <label className="text-[11px] font-bold text-slate-300 block mb-1">ประเภทงาน (Action):</label>
+                  <label className="text-[11px] font-bold text-slate-300 block mb-1">
+                    {isTH ? 'ประเภทงาน (Action):' : isKO ? '작업 유형 (Action):' : 'Action Type:'}
+                  </label>
                   <select
                     value={manualAction}
                     onChange={e => setManualAction(e.target.value as any)}
                     className="w-full bg-slate-950 border border-slate-700 rounded-xl p-2 text-xs font-mono text-amber-300"
                   >
-                    <option value="REPLACE_NEW">เปลี่ยนอะไหล่ใหม่ (Replace New)</option>
-                    <option value="INSTALL_REGROUND">ใส่อะไหล่เจียรแล้ว (Install Re-ground)</option>
-                    <option value="REGRIND">ส่งเจียรลับคม (Regrind)</option>
-                    <option value="BROKEN">แจ้งชำรุด / แตกหัก (Broken)</option>
-                    <option value="INSPECT_ADJUST">ปรับตั้ง / ตรวจสอบ (Inspect & Adjust)</option>
-                    <option value="RETROACTIVE_LOG">บันทึกประวัติย้อนหลัง (Retroactive)</option>
-                    <option value="SETUP_CHANGE">Toolroom Setup Overhaul</option>
+                    <option value="REPLACE_NEW">{getLocalizedActionLabel('REPLACE_NEW', language)}</option>
+                    <option value="INSTALL_REGROUND">{getLocalizedActionLabel('INSTALL_REGROUND', language)}</option>
+                    <option value="REGRIND">{getLocalizedActionLabel('REGRIND', language)}</option>
+                    <option value="BROKEN">{getLocalizedActionLabel('BROKEN', language)}</option>
+                    <option value="INSPECT_ADJUST">{getLocalizedActionLabel('INSPECT_ADJUST', language)}</option>
+                    <option value="RETROACTIVE_LOG">{getLocalizedActionLabel('RETROACTIVE_LOG', language)}</option>
+                    <option value="SETUP_CHANGE">{getLocalizedActionLabel('SETUP_CHANGE', language)}</option>
                   </select>
                 </div>
 
                 {/* Date & Time */}
                 <div>
-                  <label className="text-[11px] font-bold text-slate-300 block mb-1">วัน-เวลา (Date & Time):</label>
+                  <label className="text-[11px] font-bold text-slate-300 block mb-1">
+                    {isTH ? 'วัน-เวลา (Date & Time):' : isKO ? '작업 일시:' : 'Date & Time:'}
+                  </label>
                   <input
                     type="datetime-local"
                     value={manualDateTime}
                     onChange={e => setManualDateTime(e.target.value)}
                     required
-                    className="w-full bg-slate-950 border border-slate-700 rounded-xl p-2 text-xs font-mono text-slate-100"
+                    className="w-full bg-slate-950 border border-slate-700 rounded-xl p-2 text-xs font-mono text-slate-100 [color-scheme:dark]"
                   />
                 </div>
               </div>
@@ -691,7 +816,9 @@ export const MasterLogSetModal: React.FC<SetModalProps> = ({
               {/* Machine Shot & Pin Shot */}
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="text-[11px] font-bold text-slate-300 block mb-1">Shot เครื่องสะสม:</label>
+                  <label className="text-[11px] font-bold text-slate-300 block mb-1">
+                    {isTH ? 'Shot เครื่องสะสม:' : isKO ? '설비 누적 타수:' : 'Machine Shot:'}
+                  </label>
                   <input
                     type="number"
                     value={manualMachineShot}
@@ -700,7 +827,9 @@ export const MasterLogSetModal: React.FC<SetModalProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="text-[11px] font-bold text-slate-300 block mb-1">Shot ใช้งานของชิ้นส่วน:</label>
+                  <label className="text-[11px] font-bold text-slate-300 block mb-1">
+                    {isTH ? 'Shot ใช้งานของชิ้นส่วน:' : isKO ? '부품 사용 타수:' : 'Part Used Shot:'}
+                  </label>
                   <input
                     type="number"
                     value={manualPinShot}
@@ -714,7 +843,9 @@ export const MasterLogSetModal: React.FC<SetModalProps> = ({
               {manualAction === 'REGRIND' && (
                 <div className="p-3 bg-amber-950/30 border border-amber-500/30 rounded-xl grid grid-cols-2 gap-3">
                   <div>
-                    <label className="text-[10px] font-bold text-amber-300 block mb-1">ความลึกที่เจียร (Depth mm):</label>
+                    <label className="text-[10px] font-bold text-amber-300 block mb-1">
+                      {isTH ? 'ความลึกที่เจียร (Depth mm):' : isKO ? '연마 깊이 (Depth mm):' : 'Grind Depth (mm):'}
+                    </label>
                     <input
                       type="number"
                       step="0.05"
@@ -724,7 +855,9 @@ export const MasterLogSetModal: React.FC<SetModalProps> = ({
                     />
                   </div>
                   <div>
-                    <label className="text-[10px] font-bold text-amber-300 block mb-1">ความหนาแผ่นชิม (Shim mm):</label>
+                    <label className="text-[10px] font-bold text-amber-300 block mb-1">
+                      {isTH ? 'ความหนาแผ่นชิม (Shim mm):' : isKO ? '심 두께 (Shim mm):' : 'Shim Thickness (mm):'}
+                    </label>
                     <input
                       type="number"
                       step="0.05"
@@ -738,12 +871,14 @@ export const MasterLogSetModal: React.FC<SetModalProps> = ({
 
               {/* Technician */}
               <div>
-                <label className="text-[11px] font-bold text-slate-300 block mb-1">ช่างผู้บันทึก (Technician):</label>
+                <label className="text-[11px] font-bold text-slate-300 block mb-1">
+                  {isTH ? 'ช่างผู้บันทึก (Technician):' : isKO ? '작업자 (Technician):' : 'Technician:'}
+                </label>
                 <input
                   type="text"
                   value={manualTechnician}
                   onChange={e => setManualTechnician(e.target.value)}
-                  placeholder="เช่น ช่างสมชาย"
+                  placeholder={isTH ? 'ระบุชื่อช่าง...' : isKO ? '작업자 이름 입력...' : 'Technician name...'}
                   required
                   className="w-full bg-slate-950 border border-slate-700 rounded-xl p-2 text-xs font-mono text-slate-100"
                 />
@@ -751,23 +886,34 @@ export const MasterLogSetModal: React.FC<SetModalProps> = ({
 
               {/* Remarks */}
               <div>
-                <label className="text-[11px] font-bold text-slate-300 block mb-1">สาเหตุ / หมายเหตุ (Remarks):</label>
+                <label className="text-[11px] font-bold text-slate-300 block mb-1">
+                  {isTH ? 'สาเหตุ / หมายเหตุ (Remarks):' : isKO ? '사유 / 비고 (Remarks):' : 'Reason / Remarks:'}
+                </label>
                 <input
                   type="text"
                   value={manualRemarks}
                   onChange={e => setManualRemarks(e.target.value)}
-                  placeholder="ระบุสาเหตุการเปลี่ยนหรือผลการตรวจสอบ"
+                  placeholder={isTH ? 'ระบุสาเหตุการเปลี่ยนหรือผลการตรวจสอบ' : isKO ? '교체 사유 또는 점검 내용 입력' : 'Enter reason or inspection note'}
                   className="w-full bg-slate-950 border border-slate-700 rounded-xl p-2 text-xs font-mono text-slate-100"
                 />
               </div>
 
-              <div className="pt-2 flex justify-end">
+              <div className="pt-2 flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="px-4 py-2.5 text-xs font-bold text-slate-400 hover:text-white rounded-xl hover:bg-white/[0.08] transition-all cursor-pointer"
+                >
+                  {isTH ? 'ยกเลิก' : isKO ? '취소' : 'Cancel'}
+                </button>
                 <button
                   type="submit"
-                  className="px-5 py-2.5 text-xs font-black bg-gradient-to-r from-cyan-400 to-blue-500 hover:from-cyan-300 hover:to-blue-400 text-slate-950 rounded-xl shadow-[0_0_15px_rgba(6,182,212,0.4)] flex items-center gap-1.5 cursor-pointer active:scale-95 transition-all"
+                  className="px-5 py-2.5 text-xs font-black bg-emerald-400 hover:bg-emerald-300 text-slate-950 rounded-xl border-2 border-emerald-200 shadow-[0_0_20px_rgba(16,185,129,0.5)] flex items-center gap-2 cursor-pointer active:scale-95 transition-all"
                 >
-                  <Plus className="w-4 h-4" />
-                  <span>บันทึกประวัติ Master Log</span>
+                  <Save className="w-4 h-4 stroke-[2.5]" />
+                  <span>
+                    {isTH ? 'บันทึกประวัติ Master Log' : isKO ? '마스터 이력 저장' : 'Save Master Log Entry'}
+                  </span>
                 </button>
               </div>
             </form>
@@ -776,25 +922,31 @@ export const MasterLogSetModal: React.FC<SetModalProps> = ({
 
         {/* Modal Footer (for SEED tab) */}
         {activeTab === 'SEED' && (
-          <div className="flex-none p-4 sm:p-5 border-t border-white/10 bg-black/40 flex items-center justify-between">
+          <div className="flex-none p-4 sm:p-5 border-t border-white/10 bg-black/40 flex items-center justify-between gap-2">
             <span className="text-[11px] text-slate-400 font-sans">
-              พร้อม Set ข้อมูล {seedScope === 'ALL' ? 'ทุกไลน์ (E1 - E5)' : `ไลน์ ${seedScope}`} ทันที
+              {isTH
+                ? `พร้อม Set ข้อมูล ${seedScope === 'ALL' ? 'ทุกไลน์ (E1 - E5)' : `ไลน์ ${seedScope}`} ทันที`
+                : isKO
+                ? `${seedScope === 'ALL' ? '전체 라인 (E1 - E5)' : `라인 ${seedScope}`} 데이터 생성 준비 완료`
+                : `Ready to seed ${seedScope === 'ALL' ? 'All Lines (E1 - E5)' : `Line ${seedScope}`}`}
             </span>
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={onClose}
-                className="px-4 py-2 text-xs font-bold text-slate-400 hover:text-white rounded-xl hover:bg-white/[0.08] transition-all"
+                className="px-4 py-2 text-xs font-bold text-slate-400 hover:text-white rounded-xl hover:bg-white/[0.08] transition-all cursor-pointer"
               >
-                ยกเลิก
+                {isTH ? 'ยกเลิก' : isKO ? '취소' : 'Cancel'}
               </button>
               <button
                 type="button"
                 onClick={handleExecuteSeed}
-                className="px-5 py-2 text-xs font-black bg-gradient-to-r from-cyan-400 to-blue-500 hover:from-cyan-300 hover:to-blue-400 text-slate-950 rounded-xl shadow-[0_0_15px_rgba(6,182,212,0.4)] flex items-center gap-1.5 active:scale-95 transition-all"
+                className="px-5 py-2.5 text-xs font-black bg-emerald-400 hover:bg-emerald-300 text-slate-950 rounded-xl border-2 border-emerald-200 shadow-[0_0_20px_rgba(16,185,129,0.5)] flex items-center gap-2 active:scale-95 transition-all cursor-pointer"
               >
-                <Sparkles className="w-4 h-4" />
-                <span>บันทึกและ Set ประวัติทันที</span>
+                <Save className="w-4 h-4 stroke-[2.5]" />
+                <span>
+                  {isTH ? 'บันทึกและ Set ประวัติทันที' : isKO ? '저장 및 이력 생성' : 'Save & Seed Logs'}
+                </span>
               </button>
             </div>
           </div>
@@ -818,7 +970,11 @@ export const MasterLogDeleteModal: React.FC<DeleteSingleModalProps> = ({
   onClose,
   onConfirmDelete
 }) => {
+  const { language } = useLanguage();
   if (!log) return null;
+
+  const isTH = language === 'TH';
+  const isKO = language === 'KO';
 
   return (
     <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-5 font-mono animate-fadeIn">
@@ -828,30 +984,38 @@ export const MasterLogDeleteModal: React.FC<DeleteSingleModalProps> = ({
             <Trash2 className="w-4 h-4" />
           </div>
           <div>
-            <h3 className="text-sm font-bold text-white">ยืนยันการลบรายการประวัติ</h3>
-            <p className="text-[11px] text-slate-400 font-sans">รายการนี้จะถูกลบออกจาก Master Log อย่างถาวร</p>
+            <h3 className="text-sm font-bold text-white">
+              {isTH ? 'ยืนยันการลบรายการประวัติ' : isKO ? '이력 항목 삭제 확인' : 'Confirm Delete Log Entry'}
+            </h3>
+            <p className="text-[11px] text-slate-400 font-sans">
+              {isTH
+                ? 'รายการนี้จะถูกลบออกจาก Master Log อย่างถาวร'
+                : isKO
+                ? '선택한 항목이 마스터 이력에서 영구 삭제됩니다'
+                : 'This record will be permanently removed from Master Log'}
+            </p>
           </div>
         </div>
 
         <div className="p-3 bg-black/40 border border-white/10 rounded-xl text-xs space-y-1.5">
           <div className="flex justify-between">
-            <span className="text-slate-400">วัน-เวลา:</span>
+            <span className="text-slate-400">{isTH ? 'วัน-เวลา:' : isKO ? '일시:' : 'Date & Time:'}</span>
             <span className="font-bold text-slate-200">{log.dateTime}</span>
           </div>
           <div className="flex justify-between">
-            <span className="text-slate-400">Line & Stage:</span>
+            <span className="text-slate-400">{isTH ? 'Line & Stage:' : isKO ? '라인 & 스테이지:' : 'Line & Stage:'}</span>
             <span className="font-bold text-cyan-300">Line {log.lineId} - {log.stageName}</span>
           </div>
           <div className="flex justify-between">
-            <span className="text-slate-400">ตำแหน่ง / ชิ้นส่วน:</span>
+            <span className="text-slate-400">{isTH ? 'ตำแหน่ง / ชิ้นส่วน:' : isKO ? '위치 / 부품:' : 'Position / Part:'}</span>
             <span className="font-bold text-slate-200">{log.pinCode} ({log.partName})</span>
           </div>
           <div className="flex justify-between">
-            <span className="text-slate-400">ประเภทงาน:</span>
-            <span className="font-bold text-amber-300">{log.actionLabelTh || log.actionType}</span>
+            <span className="text-slate-400">{isTH ? 'ประเภทงาน:' : isKO ? '작업 유형:' : 'Action:'}</span>
+            <span className="font-bold text-amber-300">{getLocalizedActionLabel(log.actionType, language)}</span>
           </div>
           <div className="flex justify-between">
-            <span className="text-slate-400">ช่างผู้บันทึก:</span>
+            <span className="text-slate-400">{isTH ? 'ช่างผู้บันทึก:' : isKO ? '작업자:' : 'Technician:'}</span>
             <span className="text-slate-300">{log.technician}</span>
           </div>
         </div>
@@ -860,9 +1024,9 @@ export const MasterLogDeleteModal: React.FC<DeleteSingleModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="px-3.5 py-1.5 text-xs font-bold text-slate-400 hover:text-white rounded-xl hover:bg-white/10 transition-all"
+            className="px-3.5 py-1.5 text-xs font-bold text-slate-400 hover:text-white rounded-xl hover:bg-white/10 transition-all cursor-pointer"
           >
-            ยกเลิก
+            {isTH ? 'ยกเลิก' : isKO ? '취소' : 'Cancel'}
           </button>
           <button
             type="button"
@@ -870,10 +1034,10 @@ export const MasterLogDeleteModal: React.FC<DeleteSingleModalProps> = ({
               onConfirmDelete(log.id);
               onClose();
             }}
-            className="px-4 py-1.5 text-xs font-bold bg-rose-600 hover:bg-rose-500 text-white rounded-xl shadow-lg shadow-rose-600/30 flex items-center gap-1.5 active:scale-95 transition-all"
+            className="px-4 py-1.5 text-xs font-bold bg-rose-600 hover:bg-rose-500 text-white rounded-xl shadow-lg shadow-rose-600/30 flex items-center gap-1.5 active:scale-95 transition-all cursor-pointer"
           >
             <Trash2 className="w-3.5 h-3.5" />
-            <span>ลบรายการนี้</span>
+            <span>{isTH ? 'ลบรายการนี้' : isKO ? '항목 삭제' : 'Delete Entry'}</span>
           </button>
         </div>
       </div>

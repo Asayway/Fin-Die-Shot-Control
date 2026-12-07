@@ -116,7 +116,7 @@ export const UnifiedToolingMasterView: React.FC<UnifiedToolingMasterViewProps> =
       {/* TAB CONTENTS */}
       {activeTab === 'specs' && (
         <div className="pt-0.5">
-          <LineDieSpecificationView onAddNewPartClick={() => setActiveTab('master')} />
+          <LineDieSpecificationView />
         </div>
       )}
 

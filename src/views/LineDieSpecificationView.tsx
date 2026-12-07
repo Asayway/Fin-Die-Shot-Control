@@ -8,13 +8,10 @@ import {
   Wrench,
   PauseCircle,
   PlayCircle,
-  Plus,
   Layers,
   Sparkles,
-  Save,
   Info,
   Check,
-  X,
   Cpu,
   Factory,
   Database
@@ -25,16 +22,10 @@ import {
   MachineStatus, 
   TubeSize, 
   FinType, 
-  AluminumMaterial,
-  PartMaster
+  AluminumMaterial
 } from '../types';
 import { storageService } from '../services/storageService';
-import { sortStagesInOrder } from '../utils/stageUtils';
 import { useLanguage } from '../i18n';
-
-interface LineDieSpecificationViewProps {
-  onAddNewPartClick?: () => void;
-}
 
 interface LineOption {
   id: ProductionLineId;
@@ -58,34 +49,16 @@ const ALL_LINE_OPTIONS: LineOption[] = [
   { id: 'E5', label: 'E5', tag: 'Ø5 Slit', defaultTube: 'Ø5', defaultFin: 'New Slit', defaultPitch: '3P (Pitch)', defaultMaterial: 'BARE (0.1mm)', defaultDieCode: 'FD-E5-05', defaultSpm: 100 },
 ];
 
-export const LineDieSpecificationView: React.FC<LineDieSpecificationViewProps> = ({
-  onAddNewPartClick
-}) => {
+export const LineDieSpecificationView: React.FC = () => {
   const { language } = useLanguage();
   const [selectedLineFilter, setSelectedLineFilter] = useState<string>('E1');
   const [lineConfigs, setLineConfigs] = useState<Record<string, LineActiveConfiguration>>({});
   const [lineStatuses, setLineStatuses] = useState<Record<string, MachineStatus>>({});
   const [activeE3Die, setActiveE3Die] = useState<'E3 SLIT' | 'E3 WL+' | 'E3 New Cor'>(() => storageService.getActiveE3FinDie());
-  const [stageGroups, setStageGroups] = useState<string[]>(() => storageService.getStageGroups());
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
-
-  // Add Part Modal state
-  const [showAddPartModal, setShowAddPartModal] = useState<boolean>(false);
-  const [newPartData, setNewPartData] = useState<PartMaster>({
-    partCode: '',
-    partName: '',
-    partNameTh: '',
-    stageName: 'Piercing & Burring',
-    category: 'PUNCH',
-    drawingNumber: '',
-    unit: 'PCS',
-    unitCostThb: 0,
-    tubeSizeCompat: 'BOTH'
-  });
 
   const loadData = () => {
     setActiveE3Die(storageService.getActiveE3FinDie());
-    setStageGroups(storageService.getStageGroups());
     const rawConfigs = storageService.getLineConfigs();
     const configMap: Record<string, LineActiveConfiguration> = {};
     const statusMap: Record<string, MachineStatus> = {};
@@ -185,51 +158,6 @@ export const LineDieSpecificationView: React.FC<LineDieSpecificationViewProps> =
     setTimeout(() => {
       setFeedback(null);
     }, 3000);
-  };
-
-  const handleSaveNewPart = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newPartData.partName.trim()) {
-      setFeedback({ type: 'error', message: 'กรุณากรอกชื่ออะไหล่ (Part Name)' });
-      return;
-    }
-
-    const code = newPartData.partCode.trim()
-      ? newPartData.partCode.toUpperCase().trim()
-      : `P-${Date.now().toString().slice(-5)}`;
-
-    const currentParts = storageService.getPartMasters();
-    if (currentParts.some(p => p.partCode.toUpperCase() === code)) {
-      setFeedback({ type: 'error', message: `ชิ้นส่วน ${newPartData.partName} มีอยู่ในระบบแล้ว` });
-      return;
-    }
-
-    const created: PartMaster = {
-      ...newPartData,
-      partCode: code,
-      partName: newPartData.partName.trim(),
-      partNameTh: newPartData.partNameTh?.trim() || newPartData.partName.trim(),
-      drawingNumber: newPartData.drawingNumber?.trim() || '-',
-      unit: newPartData.unit || 'PCS',
-      unitCostThb: Number(newPartData.unitCostThb) || 0
-    };
-
-    storageService.savePartMaster(created);
-    setShowAddPartModal(false);
-    showToast(`เพิ่มชิ้นส่วนใหม่ ${created.partName} เข้าระบบแคตตาล็อกเรียบร้อยแล้ว`);
-    
-    // Reset form
-    setNewPartData({
-      partCode: '',
-      partName: '',
-      partNameTh: '',
-      stageName: 'Stage 1: Piercing & Burring',
-      category: 'PUNCH',
-      drawingNumber: '',
-      unit: 'PCS',
-      unitCostThb: 0,
-      tubeSizeCompat: 'BOTH'
-    });
   };
 
   const displayedLines = selectedLineFilter === 'ALL' 
@@ -334,22 +262,6 @@ export const LineDieSpecificationView: React.FC<LineDieSpecificationViewProps> =
             );
           })}
         </div>
-
-        {/* ADD NEW PART BUTTON */}
-        <button
-          id="btn-add-new-part"
-          onClick={() => {
-            if (onAddNewPartClick) {
-              onAddNewPartClick();
-            } else {
-              setShowAddPartModal(true);
-            }
-          }}
-          className="px-4 py-2 bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-bold rounded-lg text-xs flex items-center gap-1.5 transition-all shadow-md active:scale-95 font-mono ml-auto"
-        >
-          <Plus className="w-4 h-4 text-slate-950" />
-          <span>+ เพิ่มชิ้นส่วนใหม่ (ADD NEW PART)</span>
-        </button>
       </div>
 
       {/* SUB-HEADER BREADCRUMB */}
@@ -687,166 +599,6 @@ export const LineDieSpecificationView: React.FC<LineDieSpecificationViewProps> =
           );
         })}
       </div>
-
-      {/* ADD NEW PART MODAL */}
-      {showAddPartModal && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-[#0b1426] border border-cyan-500/50 rounded-2xl max-w-xl w-full p-6 shadow-2xl space-y-5 animate-scaleUp">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-              <div className="flex items-center gap-2.5">
-                <div className="p-2 bg-cyan-950 text-cyan-400 rounded-xl border border-cyan-500">
-                  <Plus className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="text-base font-bold text-white font-mono">
-                    เพิ่มชิ้นส่วนใหม่ (ADD NEW PART MASTER)
-                  </h3>
-                  <p className="text-xs text-slate-400 font-thai">
-                    ลงทะเบียนรหัสอะไหล่ใหม่เข้าสู่ฐานข้อมูลกลาง Part Master Catalog
-                  </p>
-                </div>
-              </div>
-              <button 
-                onClick={() => setShowAddPartModal(false)}
-                className="p-1 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleSaveNewPart} className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                {/* Category */}
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-slate-300 font-mono">
-                    CATEGORY (หมวดหมู่) *
-                  </label>
-                  <select
-                    value={newPartData.category}
-                    onChange={(e) => setNewPartData({ ...newPartData, category: e.target.value as any })}
-                    className="w-full bg-[#070d1a] border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-400 cursor-pointer"
-                  >
-                    <option value="PUNCH">PUNCH (พั้นช์/เข็มเจาะ)</option>
-                    <option value="DIE">DIE (ดาย/แม่พิมพ์)</option>
-                    <option value="BLADE">BLADE (ใบมีดตัด)</option>
-                    <option value="PIN">PIN (พินนำ/พินประคอง)</option>
-                    <option value="CORNER_CUT">CORNER CUT (มีดตัดมุม)</option>
-                    <option value="CENTER_PUNCH">CENTER PUNCH</option>
-                    <option value="OTHER">OTHER (อื่นๆ)</option>
-                  </select>
-                </div>
-
-                {/* Part Name EN */}
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-slate-300 font-mono">
-                    PART NAME (EN) *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={newPartData.partName}
-                    onChange={(e) => setNewPartData({ ...newPartData, partName: e.target.value })}
-                    placeholder="ชื่อภาษาอังกฤษ..."
-                    className="w-full bg-[#070d1a] border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-400"
-                  />
-                </div>
-
-                {/* Part Name TH */}
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-slate-300 font-mono">
-                    PART NAME (TH)
-                  </label>
-                  <input
-                    type="text"
-                    value={newPartData.partNameTh}
-                    onChange={(e) => setNewPartData({ ...newPartData, partNameTh: e.target.value })}
-                    placeholder="ชื่อภาษาไทย..."
-                    className="w-full bg-[#070d1a] border border-slate-700 rounded-lg px-3 py-2 text-xs font-thai text-white focus:outline-none focus:border-cyan-400"
-                  />
-                </div>
-
-                {/* Stage */}
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-slate-300 font-mono">
-                    STAGE (สเตจ)
-                  </label>
-                  <select
-                    value={newPartData.stageName}
-                    onChange={(e) => setNewPartData({ ...newPartData, stageName: e.target.value })}
-                    className="w-full bg-[#070d1a] border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-400 cursor-pointer"
-                  >
-                    {sortStagesInOrder(stageGroups).map(stg => (
-                      <option key={stg} value={stg}>{stg}</option>
-                    ))}
-                  </select>
-                </div>
-
-                {/* Tube Size Compat */}
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-slate-300 font-mono">
-                    TUBE COMPATIBILITY
-                  </label>
-                  <select
-                    value={newPartData.tubeSizeCompat}
-                    onChange={(e) => setNewPartData({ ...newPartData, tubeSizeCompat: e.target.value as any })}
-                    className="w-full bg-[#070d1a] border border-slate-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-400 cursor-pointer"
-                  >
-                    <option value="BOTH">BOTH (ใช้ได้ทั้ง Ø5 และ Ø7)</option>
-                    <option value="Ø7">Ø7 Only</option>
-                    <option value="Ø5">Ø5 Only</option>
-                  </select>
-                </div>
-
-                {/* Drawing No */}
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-slate-300 font-mono">
-                    DRAWING NUMBER
-                  </label>
-                  <input
-                    type="text"
-                    value={newPartData.drawingNumber}
-                    onChange={(e) => setNewPartData({ ...newPartData, drawingNumber: e.target.value })}
-                    placeholder="เลขที่แบบ..."
-                    className="w-full bg-[#070d1a] border border-slate-700 rounded-lg px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-cyan-400"
-                  />
-                </div>
-
-                {/* Unit Cost THB */}
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-slate-300 font-mono">
-                    ESTIMATED UNIT COST (THB)
-                  </label>
-                  <input
-                    type="number"
-                    value={newPartData.unitCostThb || ''}
-                    onChange={(e) => setNewPartData({ ...newPartData, unitCostThb: Number(e.target.value) || 0 })}
-                    placeholder="ราคาต่อหน่วย (บาท)..."
-                    className="w-full bg-[#070d1a] border border-slate-700 rounded-lg px-3 py-2 text-xs font-mono text-amber-300 focus:outline-none focus:border-cyan-400"
-                  />
-                </div>
-              </div>
-
-              {/* Modal Actions */}
-              <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-800">
-                <button
-                  type="button"
-                  onClick={() => setShowAddPartModal(false)}
-                  className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg text-xs font-mono font-bold"
-                >
-                  ยกเลิก
-                </button>
-                <button
-                  type="submit"
-                  className="px-5 py-2 bg-cyan-400 hover:bg-cyan-300 text-slate-950 rounded-lg text-xs font-mono font-extrabold flex items-center gap-1.5 shadow-lg"
-                >
-                  <Save className="w-4 h-4" />
-                  <span>บันทึกชิ้นส่วนใหม่</span>
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
     </div>
   );
 };
