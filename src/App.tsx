@@ -15,6 +15,7 @@ import { ReportsView } from './views/ReportsView';
 import { PLCDataConnectionView } from './views/PLCDataConnectionView';
 import { SystemSettingsView } from './views/SystemSettingsView';
 import { LoginView } from './views/LoginView';
+import { OperatorGuideView } from './views/OperatorGuideView';
 
 export default function App() {
   const [currentUser, setCurrentUser] = useState<User>(storageService.getCurrentUser());
@@ -89,7 +90,9 @@ export default function App() {
       case 'replacement-entry':
       case 'lock-position':
       case 'die-layout':
-        return <ReplacementEntryView initialLineId={targetLineId} />;
+        return <ReplacementEntryView initialLineId={targetLineId} onNavigate={handleNavigate} />;
+      case 'operator-guide':
+        return <OperatorGuideView onNavigate={handleNavigate} />;
       case 'line-configuration':
         return <UnifiedToolingMasterView initialTab="specs" />;
       case 'unified-tooling-setup':

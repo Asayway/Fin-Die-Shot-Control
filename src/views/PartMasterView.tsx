@@ -48,6 +48,7 @@ import { PartQrLabelModal } from '../components/common/PartQrLabelModal';
 import { BatchPartQrPrintModal } from '../components/common/BatchPartQrPrintModal';
 import { exportPartMasterExcel } from '../utils/excelExport';
 import { DEFAULT_STAGE_GROUPS, deriveLogicalStage, sortStagesInOrder } from '../utils/stageUtils';
+import { useLanguage } from '../i18n';
 
 export interface UnifiedPartMasterRow {
   no: number;
@@ -108,8 +109,10 @@ export const millionToShots = (val: any): number => {
   return Math.round(num * 1_000_000);
 };
 
-export const getPartDefaultSpecs = (partName: string) => {
+export const getPartDefaultSpecs = (partName: string, lang: 'TH' | 'EN' | 'KO' | 'DUAL' = 'TH') => {
   const upper = partName.toUpperCase();
+  const isTH = lang === 'TH';
+  const isKO = lang === 'KO';
   if (upper.includes('PIERCE PUNCH')) {
     return {
       newSpecMm: 46.20,
@@ -117,7 +120,7 @@ export const getPartDefaultSpecs = (partName: string) => {
       perGrindMm: '0.10 mm',
       totalGrindMm: '1.40',
       maxCycles: 14,
-      note: 'Change every 10-15 Day (เปลี่ยนทุกๆ 10-15 วัน)'
+      note: isTH ? 'เปลี่ยนทุกๆ 10-15 วัน (Change every 10-15 Day)' : isKO ? '10~15일마다 교체 (Change every 10-15 Day)' : 'Change every 10-15 Days'
     };
   }
   if (upper.includes('BURRING PUNCH')) {
@@ -127,7 +130,7 @@ export const getPartDefaultSpecs = (partName: string) => {
       perGrindMm: 'Dispose',
       totalGrindMm: '-',
       maxCycles: 'Dispose',
-      note: 'Dispose of after 1 use (เปลี่ยนใหม่หลังใช้งาน)'
+      note: isTH ? 'เปลี่ยนใหม่หลังใช้งาน (1 ครั้งทิ้ง)' : isKO ? '1회 사용 후 폐기 (신품 교체)' : 'Dispose of after 1 use'
     };
   }
   if (upper.includes('PIERCE DIE') || upper.includes('BURRING DIE')) {
@@ -199,6 +202,11 @@ export const calculateRegrindMatrix = (newSpec: number, scrapLimit: number, perG
 };
 
 export const PartMasterView: React.FC = () => {
+  const { language } = useLanguage();
+  const isTH = language === 'TH';
+  const isKO = language === 'KO';
+  const tr = (th: string, en: string, ko: string) => (isTH ? th : isKO ? ko : en);
+
   const [partMasters, setPartMasters] = useState<PartMaster[]>([]);
   const [lifeStandards, setLifeStandards] = useState<PartLifeStandard[]>([]);
   const [lineConfigs, setLineConfigs] = useState<LineActiveConfiguration[]>([]);
@@ -459,7 +467,7 @@ export const PartMasterView: React.FC = () => {
   // Save new part entered via inline top row
   const handleSaveNewRowInline = () => {
     if (!newRowData.partName.trim()) {
-      showToast('กรุณาระบุ Part Name ให้ครบถ้วน', 'error');
+      showToast(tr('กรุณาระบุ Part Name ให้ครบถ้วน', 'Please enter a valid Part Name.', '부품명(Part Name)을 입력해 주세요.'), 'error');
       return;
     }
 
@@ -468,7 +476,11 @@ export const PartMasterView: React.FC = () => {
       : `P-${Date.now().toString().slice(-5)}`;
     
     if (partMasters.some(p => p.partCode.toUpperCase() === code)) {
-      showToast(`รายการ ${newRowData.partName} มีอยู่ในระบบแล้ว`, 'error');
+      showToast(tr(
+        `รายการ ${newRowData.partName} มีอยู่ในระบบแล้ว`,
+        `Part ${newRowData.partName} already exists in the system.`,
+        `${newRowData.partName} 부품이 이미 시스템에 존재합니다.`
+      ), 'error');
       return;
     }
 
@@ -541,7 +553,11 @@ export const PartMasterView: React.FC = () => {
     storageService.savePartMaster(newMaster);
     storageService.saveLifeStandard(newLifeStd);
 
-    showToast(`เพิ่มชิ้นส่วนใหม่ ${newMaster.partName} (${newMaster.partCode}) บันทึกลงตารางสำเร็จแล้ว`);
+    showToast(tr(
+      `เพิ่มชิ้นส่วนใหม่ ${newMaster.partName} (${newMaster.partCode}) บันทึกลงตารางสำเร็จแล้ว`,
+      `Added new part ${newMaster.partName} (${newMaster.partCode}) to master table.`,
+      `새 부품 ${newMaster.partName} (${newMaster.partCode})이(가) 마스터 테이블에 추가되었습니다.`
+    ));
     setIsAddingInline(false);
     setNewRowData({
       stage: 'Stage 1: Piercing & Burring',
@@ -559,7 +575,9 @@ export const PartMasterView: React.FC = () => {
       perGrindMm: '0.10 mm',
       totalGrindMm: '1.40',
       regrindCycles: 14 as number | string,
-      note: 'Standard regular sharpen'
+      note: 'Standard regular sharpen',
+      priceThb: 0,
+      supplier: 'KISUNG'
     });
     loadDatabaseData();
   };
@@ -695,7 +713,11 @@ export const PartMasterView: React.FC = () => {
       storageService.saveLifeStandard(newLs);
     }
 
-    showToast(`บันทึกการแก้ไข ${inlineEditRowData.partName} (${inlineEditRowData.partCode}) ในตารางสำเร็จแล้ว`);
+    showToast(tr(
+      `บันทึกการแก้ไข ${inlineEditRowData.partName} (${inlineEditRowData.partCode}) ในตารางสำเร็จแล้ว`,
+      `Saved changes for ${inlineEditRowData.partName} (${inlineEditRowData.partCode}).`,
+      `${inlineEditRowData.partName} (${inlineEditRowData.partCode}) 수정 사항이 저장되었습니다.`
+    ));
     setInlineEditingPartCode(null);
     setInlineEditRowData(null);
     loadDatabaseData();
@@ -733,7 +755,11 @@ export const PartMasterView: React.FC = () => {
 
   const handleCancelEdit = () => {
     if (hasUnsavedChanges) {
-      if (!window.confirm('คุณมีการแก้ไขที่ยังไม่ได้บันทึก ต้องการยกเลิกใช่หรือไม่?')) {
+      if (!window.confirm(tr(
+        'คุณมีการแก้ไขที่ยังไม่ได้บันทึก ต้องการยกเลิกใช่หรือไม่?',
+        'You have unsaved changes. Discard them?',
+        '저장하지 않은 변경 사항이 있습니다. 취소하시겠습니까?'
+      ))) {
         return;
       }
     }
@@ -818,12 +844,16 @@ export const PartMasterView: React.FC = () => {
 
       storageService.savePartMastersBulk(updatedParts, updatedStds);
 
-      showToast(`บันทึกการแก้ไขข้อมูลตาราง ${partMasters.length} รายการลงในฐานข้อมูลเรียบร้อยแล้ว`);
+      showToast(tr(
+        `บันทึกการแก้ไขข้อมูลตาราง ${partMasters.length} รายการลงในฐานข้อมูลเรียบร้อยแล้ว`,
+        `Saved batch changes for ${partMasters.length} parts to database.`,
+        `${partMasters.length}개 부품 일괄 수정 사항이 데이터베이스에 저장되었습니다.`
+      ));
       setIsEditing(false);
       setHasUnsavedChanges(false);
       loadDatabaseData();
     } catch (err: any) {
-      showToast(`เกิดข้อผิดพลาดในการบันทึก: ${err.message}`, 'error');
+      showToast(tr(`เกิดข้อผิดพลาดในการบันทึก: ${err.message}`, `Error saving: ${err.message}`, `저장 오류: ${err.message}`), 'error');
     }
   };
 
@@ -832,13 +862,17 @@ export const PartMasterView: React.FC = () => {
     if (!deleteTargetPart) return;
     try {
       storageService.deletePartMaster(deleteTargetPart.partCode);
-      showToast(`ลบข้อมูลชิ้นส่วน ${deleteTargetPart.partName} (${deleteTargetPart.partCode}) เรียบร้อยแล้ว`);
+      showToast(tr(
+        `ลบข้อมูลชิ้นส่วน ${deleteTargetPart.partName} (${deleteTargetPart.partCode}) เรียบร้อยแล้ว`,
+        `Deleted part ${deleteTargetPart.partName} (${deleteTargetPart.partCode}).`,
+        `부품 ${deleteTargetPart.partName} (${deleteTargetPart.partCode}) 삭제 완료.`
+      ));
       setDeleteTargetPart(null);
       if (selectedPartForDetail?.partCode === deleteTargetPart.partCode) {
         setSelectedPartForDetail(null);
       }
     } catch (err: any) {
-      showToast(`เกิดข้อผิดพลาดในการลบ: ${err.message}`, 'error');
+      showToast(tr(`เกิดข้อผิดพลาดในการลบ: ${err.message}`, `Error deleting: ${err.message}`, `삭제 오류: ${err.message}`), 'error');
     }
   };
 
@@ -865,7 +899,7 @@ export const PartMasterView: React.FC = () => {
 
     // Persist new order
     storageService.savePartMasters(newItems);
-    showToast(`ปรับปรุงตำแหน่งชิ้นส่วนเรียบร้อยแล้ว`, 'success');
+    showToast(tr('ปรับปรุงตำแหน่งชิ้นส่วนเรียบร้อยแล้ว', 'Part order updated.', '부품 순서가 변경되었습니다.'), 'success');
     loadDatabaseData();
   };
 
@@ -929,7 +963,7 @@ export const PartMasterView: React.FC = () => {
                   onChange={e => setSelectedStage(e.target.value)}
                   className="bg-transparent text-[#00FF00] font-mono text-xs font-bold focus:outline-none cursor-pointer w-full"
                 >
-                  <option value="ALL" className="bg-[#111111] text-white">ทุกสเตจ (All Stages)</option>
+                  <option value="ALL" className="bg-[#111111] text-white">{tr('ทุกสเตจ (All Stages)', 'All Stages', '전체 Stage (All Stages)')}</option>
                   {allStages.map(stage => (
                     <option key={stage} value={stage} className="bg-[#111111] text-white">
                       {stage}
@@ -942,10 +976,10 @@ export const PartMasterView: React.FC = () => {
                 type="button"
                 onClick={() => setIsStageManagerOpen(true)}
                 className="px-2.5 py-1.5 bg-[#1a1a1a] hover:bg-[#252525] text-[#00FF00] border border-[#666666] text-xs font-bold rounded flex items-center gap-1 cursor-pointer transition-all whitespace-nowrap"
-                title="เปิดหน้าต่างจัดกลุ่มและจัดการ Stage"
+                title={tr('เปิดหน้าต่างจัดกลุ่มและจัดการ Stage', 'Open Stage Grouping & Management', 'Stage 그룹 및 공정 관리 창 열기')}
               >
                 <Sliders className="w-3.5 h-3.5 text-[#00FF00]" />
-                <span>⚙️ จัดกลุ่ม Stage</span>
+                <span>{tr('⚙️ จัดกลุ่ม Stage', '⚙️ Stage Groups', '⚙️ Stage 관리')}</span>
               </button>
             </div>
 
@@ -954,7 +988,7 @@ export const PartMasterView: React.FC = () => {
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
-                placeholder="ค้นหาชื่อพาร์ท หรือสเตจ..."
+                placeholder={tr('ค้นหาชื่อพาร์ท หรือสเตจ...', 'Search part name or stage...', '부품명 또는 Stage 검색...')}
                 value={searchTerm}
                 onChange={e => setSearchTerm(e.target.value)}
                 className="w-full bg-[#1a1a1a] border border-[#666666] pl-8 pr-7 py-1.5 text-xs text-white placeholder:text-slate-500 font-mono focus:outline-none focus:border-[#00FF00]"
@@ -972,13 +1006,13 @@ export const PartMasterView: React.FC = () => {
             {/* Additional Line Filter */}
             <div className="flex items-center gap-1.5 bg-[#1a1a1a] border border-[#666666] px-2.5 py-1 text-xs">
               <Factory className="w-3.5 h-3.5 text-[#FFCC00]" />
-              <span className="font-mono text-[11px] text-slate-300">Installed Line:</span>
+              <span className="font-mono text-[11px] text-slate-300">{tr('ไลน์ที่ติดตั้ง:', 'Installed Line:', '적용 라인:')}</span>
               <select
                 value={selectedLineFilter}
                 onChange={e => setSelectedLineFilter(e.target.value)}
                 className="bg-transparent text-[#FFCC00] font-mono text-xs font-bold focus:outline-none cursor-pointer"
               >
-                <option value="ALL" className="bg-[#111111] text-white">ทุกไลน์ (All 7 Lines)</option>
+                <option value="ALL" className="bg-[#111111] text-white">{tr('ทุกไลน์ (All 7 Lines)', 'All 7 Lines', '전체 라인 (All 7 Lines)')}</option>
                 <option value="E1" className="bg-[#111111] text-white">Line E1 (Ø7 Slit)</option>
                 <option value="E2" className="bg-[#111111] text-white">Line E2 (Ø5 Slit)</option>
                 <option value="E3 SLIT" className="bg-[#111111] text-white">Line E3 SLIT (Slit 3P)</option>
@@ -999,10 +1033,10 @@ export const PartMasterView: React.FC = () => {
                   setSearchTerm('');
                 }}
                 className="px-2 py-1 text-xs bg-[#222222] hover:bg-[#333333] text-slate-300 border border-[#666666] flex items-center gap-1 transition-colors cursor-pointer"
-                title="รีเซ็ตตัวกรองทั้งหมด"
+                title={tr('รีเซ็ตตัวกรองทั้งหมด', 'Reset all filters', '모든 필터 초기화')}
               >
                 <X className="w-3 h-3 text-[#FFCC00]" />
-                <span>รีเซ็ต</span>
+                <span>{tr('รีเซ็ต', 'Reset', '초기화')}</span>
               </button>
             )}
           </div>
@@ -1019,7 +1053,7 @@ export const PartMasterView: React.FC = () => {
               }`}
             >
               <Plus className="w-4 h-4" />
-              <span>+ เพิ่มรายการใหม่ (Add Part Master)</span>
+              <span>{tr('+ เพิ่มรายการใหม่ (Add Part Master)', '+ Add Part Master', '+ 새 부품 추가 (Add Part Master)')}</span>
             </button>
 
             {isEditing ? (
@@ -1030,7 +1064,7 @@ export const PartMasterView: React.FC = () => {
                   className="px-3 py-1.5 bg-[#222222] hover:bg-[#333333] text-slate-300 text-xs font-bold border border-[#666666] flex items-center gap-1.5 transition-colors cursor-pointer"
                 >
                   <X className="w-3.5 h-3.5" />
-                  <span>ยกเลิก</span>
+                  <span>{tr('ยกเลิก', 'Cancel', '취소')}</span>
                 </button>
                 <button
                   type="button"
@@ -1038,7 +1072,11 @@ export const PartMasterView: React.FC = () => {
                   className="px-4 py-1.5 bg-[#00FF00] hover:bg-[#00dd00] text-black font-black text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
                 >
                   <Check className="w-3.5 h-3.5" />
-                  <span>บันทึกการแก้ไข ({hasUnsavedChanges ? 'มีการเปลี่ยนแปลง' : 'พร้อมบันทึก'})</span>
+                  <span>{tr(
+                    `บันทึกการแก้ไข (${hasUnsavedChanges ? 'มีการเปลี่ยนแปลง' : 'พร้อมบันทึก'})`,
+                    `Save Changes (${hasUnsavedChanges ? 'Modified' : 'Ready'})`,
+                    `수정 사항 저장 (${hasUnsavedChanges ? '변경됨' : '준비됨'})`
+                  )}</span>
                 </button>
               </>
             ) : (
@@ -1047,10 +1085,10 @@ export const PartMasterView: React.FC = () => {
                   type="button"
                   onClick={() => setIsBatchQrModalOpen(true)}
                   className="px-3 py-1.5 bg-[#1a1a1a] hover:bg-[#262626] text-cyan-300 border border-cyan-500/70 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                  title="เปิดหน้าต่างดูตัวอย่างและพิมพ์ QR Code ชิ้นส่วนทั้งหมดพร้อมกัน"
+                  title={tr('เปิดหน้าต่างดูตัวอย่างและพิมพ์ QR Code ชิ้นส่วนทั้งหมดพร้อมกัน', 'Preview and batch print QR codes for all parts', '모든 부품 QR 코드 미리보기 및 일괄 인쇄')}
                 >
                   <QrCode className="w-3.5 h-3.5 text-cyan-400" />
-                  <span>พิมพ์ QR Code ทั้งหมด</span>
+                  <span>{tr('พิมพ์ QR Code ทั้งหมด', 'Print All QR Codes', '전체 QR 코드 인쇄')}</span>
                 </button>
                 <button
                   type="button"
@@ -1058,7 +1096,7 @@ export const PartMasterView: React.FC = () => {
                   className="px-3 py-1.5 bg-[#1a1a1a] hover:bg-[#262626] text-slate-200 border border-[#666666] text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
                 >
                   <FileSpreadsheet className="w-3.5 h-3.5 text-[#00FF00]" />
-                  <span>Export Excel (.xlsx)</span>
+                  <span>{tr('ส่งออก Excel (.xlsx)', 'Export Excel (.xlsx)', 'Excel 내보내기 (.xlsx)')}</span>
                 </button>
                 <button
                   type="button"
@@ -1066,7 +1104,7 @@ export const PartMasterView: React.FC = () => {
                   className="px-3.5 py-1.5 bg-[#1a1a1a] hover:bg-[#262626] text-[#00FF00] border border-[#00FF00] font-black text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
                 >
                   <Edit3 className="w-3.5 h-3.5" />
-                  <span>แก้ไขตัวเลขในตาราง (Edit Cells)</span>
+                  <span>{tr('แก้ไขตัวเลขในตาราง (Edit Cells)', 'Edit Table Cells', '테이블 셀 일괄 편집')}</span>
                 </button>
               </>
             )}
@@ -1082,15 +1120,15 @@ export const PartMasterView: React.FC = () => {
           <div className="flex items-center gap-2">
             <Layers className="w-4 h-4 text-[#00FF00]" />
             <span className="text-xs font-bold text-white font-mono uppercase tracking-wider">
-              PARTS MASTER DATA DICTIONARY ({filteredItems.length} / {unifiedItems.length} รายการ)
+              PARTS MASTER DATA DICTIONARY ({filteredItems.length} / {unifiedItems.length} {tr('รายการ', 'items', '건')})
             </span>
           </div>
           <div className="flex items-center gap-3 text-[11px] text-slate-400 font-mono">
             <span className="flex items-center gap-1">
               <span className="w-2 h-2 rounded-full bg-[#00FF00]"></span>
-              <span>หัวตารางล็อกคงที่ (Locked Sticky Header)</span>
+              <span>{tr('หัวตารางล็อกคงที่ (Locked Sticky Header)', 'Locked Sticky Header', '고정 테이블 헤더 (Sticky Header)')}</span>
             </span>
-            <span>• คลิกแถวเพื่อดูรายละเอียด</span>
+            <span>• {tr('คลิกแถวเพื่อดูรายละเอียด', 'Click part name for photo & grind ladder', '상세 정보를 보려면 부품명을 클릭하세요')}</span>
           </div>
         </div>
 
@@ -1142,13 +1180,13 @@ export const PartMasterView: React.FC = () => {
                 <th className="sticky top-[27px] z-20 py-1 px-1.5 text-center w-8 border-b border-r border-[#666666] bg-[#555566]">No</th>
                 <th className="sticky top-[27px] z-20 py-1 px-1.5 border-b border-r border-[#666666] bg-[#555566] min-w-[145px] w-36">Stage</th>
                 <th className="sticky top-[27px] z-20 py-1 px-1 text-center border-b border-r border-[#666666] bg-[#4a4a5a] w-20 min-w-[80px]">
-                  <div className="font-bold text-cyan-300 text-[11px]">รูปชิ้นงาน</div>
+                  <div className="font-bold text-cyan-300 text-[11px]">{tr('รูปชิ้นงาน', 'Photo', '부품 사진')}</div>
                   <div className="text-[9px] text-slate-300 font-normal">Photo / Spec</div>
                 </th>
                 <th className="sticky top-[27px] z-20 py-1 px-1.5 border-b border-r border-[#666666] bg-[#555566] min-w-[150px]">Part Name & Drawing No.</th>
                 <th className="sticky top-[27px] z-20 py-1 px-1.5 text-center border-b border-r border-[#666666] bg-[#4a4a5a] min-w-[125px]">
                   <div className="font-bold text-cyan-300 text-[11px]">Installed Lines</div>
-                  <div className="text-[9px] text-slate-300 font-normal">ไลน์ที่ติดตั้ง (E1-E5)</div>
+                  <div className="text-[9px] text-slate-300 font-normal">{tr('ไลน์ที่ติดตั้ง (E1-E5)', 'Active Lines (E1-E5)', '적용 라인 (E1-E5)')}</div>
                 </th>
 
                 {/* 2. Shot Usage Standards */}
@@ -1229,7 +1267,7 @@ export const PartMasterView: React.FC = () => {
                     </select>
                   </td>
                   <td className="py-1 px-1 border-r border-[#444444] text-center w-20 min-w-[80px]">
-                    <div className="w-10 h-10 mx-auto rounded border border-dashed border-[#555555] bg-[#141414] flex items-center justify-center text-slate-500 text-[10px]" title="ลงรูปหลังจากบันทึกรายการ">
+                    <div className="w-10 h-10 mx-auto rounded border border-dashed border-[#555555] bg-[#141414] flex items-center justify-center text-slate-500 text-[10px]" title={tr('ลงรูปหลังจากบันทึกรายการ', 'Upload photo after saving row', '저장 후 사진 업로드 가능')}>
                       -
                     </div>
                   </td>
@@ -1237,11 +1275,11 @@ export const PartMasterView: React.FC = () => {
                     <div className="space-y-1">
                       <input
                         type="text"
-                        placeholder="Part Name (e.g. 1st Piercing Punch)"
+                        placeholder={tr('ชื่อชิ้นส่วน (เช่น 1st Piercing Punch)', 'Part Name (e.g. 1st Piercing Punch)', '부품명 (예: 1st Piercing Punch)')}
                         value={newRowData.partName}
                         onChange={e => {
                           const pName = e.target.value;
-                          const defs = getPartDefaultSpecs(pName);
+                          const defs = getPartDefaultSpecs(pName, language);
                           const calc = calculateRegrindMatrix(defs.newSpecMm, defs.scrapLimitMm, defs.perGrindMm);
                           setNewRowData({ 
                             ...newRowData, 
@@ -1259,7 +1297,7 @@ export const PartMasterView: React.FC = () => {
                     </div>
                   </td>
                   <td className="py-1 px-1 border-r border-[#444444] text-center">
-                    <span className="text-[10px] text-slate-400">All Lines</span>
+                    <span className="text-[10px] text-slate-400">{tr('ทุกไลน์', 'All Lines', '전체 라인')}</span>
                   </td>
                   <td className="py-1 px-1 border-r border-[#444444]">
                     <input
@@ -1437,16 +1475,16 @@ export const PartMasterView: React.FC = () => {
                         type="button"
                         onClick={handleSaveNewRowInline}
                         className="px-2 py-1 bg-[#00FF00] hover:bg-[#00dd00] text-black font-bold text-[11px] flex items-center gap-0.5 cursor-pointer shadow-sm"
-                        title="บันทึกรายการใหม่ (Save)"
+                        title={tr('บันทึกรายการใหม่ (Save)', 'Save new part', '새 부품 저장')}
                       >
                         <Check className="w-3.5 h-3.5" />
-                        <span>บันทึก</span>
+                        <span>{tr('บันทึก', 'Save', '저장')}</span>
                       </button>
                       <button
                         type="button"
                         onClick={() => setIsAddingInline(false)}
                         className="p-1 bg-[#222222] hover:bg-[#333333] text-slate-400 hover:text-white border border-[#666666] cursor-pointer"
-                        title="ยกเลิก (Cancel)"
+                        title={tr('ยกเลิก (Cancel)', 'Cancel', '취소')}
                       >
                         <X className="w-3.5 h-3.5" />
                       </button>
@@ -1457,8 +1495,8 @@ export const PartMasterView: React.FC = () => {
 
               {filteredItems.length === 0 && !isAddingInline ? (
                 <tr>
-                  <td colSpan={21} className="py-8 text-center text-slate-500 bg-[#161616] border-b border-[#666666]">
-                    ไม่พบข้อมูลชิ้นส่วนที่ตรงกับคำค้นหาหรือตัวกรอง
+                  <td colSpan={22} className="py-8 text-center text-slate-500 bg-[#161616] border-b border-[#666666]">
+                    {tr('ไม่พบข้อมูลชิ้นส่วนที่ตรงกับคำค้นหาหรือตัวกรอง', 'No parts matched your search or filter.', '검색 또는 필터와 일치하는 부품 데이터가 없습니다.')}
                   </td>
                 </tr>
               ) : (
@@ -1720,7 +1758,7 @@ export const PartMasterView: React.FC = () => {
                             <div 
                               onClick={() => setSelectedPartFor3D(item)}
                               className="w-11 h-11 mx-auto rounded overflow-hidden border border-emerald-500/60 cursor-pointer hover:border-cyan-400"
-                              title="ดู/แก้ไขรูปชิ้นงาน"
+                              title={tr('ดู/แก้ไขรูปชิ้นงาน', 'View / Edit part photo', '부품 사진 보기 / 수정')}
                             >
                               <img src={partPhotosMap[item.partCode].photoUrl} alt="" className="w-full h-full object-cover" />
                             </div>
@@ -1729,10 +1767,10 @@ export const PartMasterView: React.FC = () => {
                               type="button"
                               onClick={() => setSelectedPartFor3D(item)}
                               className="w-11 h-11 mx-auto rounded border border-dashed border-[#555555] hover:border-cyan-400 flex flex-col items-center justify-center text-[9px] text-cyan-400 bg-[#16161a] cursor-pointer"
-                              title="คลิกลงรูปชิ้นงาน"
+                              title={tr('คลิกลงรูปชิ้นงาน', 'Click to upload part photo', '부품 사진을 업로드하려면 클릭')}
                             >
                               <Camera className="w-3.5 h-3.5" />
-                              <span>ลงรูป</span>
+                              <span>{tr('ลงรูป', 'Photo', '사진')}</span>
                             </button>
                           )}
                         </td>
@@ -1944,10 +1982,10 @@ export const PartMasterView: React.FC = () => {
                               type="button"
                               onClick={handleSaveInlineEdit}
                               className="px-2 py-1 bg-[#FFCC00] hover:bg-[#e6b800] text-black font-bold text-[11px] flex items-center gap-0.5 cursor-pointer shadow-sm"
-                              title="บันทึกการแก้ไข (Save)"
+                              title={tr('บันทึกการแก้ไข (Save)', 'Save changes', '수정 저장')}
                             >
                               <Check className="w-3.5 h-3.5" />
-                              <span>บันทึก</span>
+                              <span>{tr('บันทึก', 'Save', '저장')}</span>
                             </button>
                             <button
                               type="button"
@@ -1956,7 +1994,7 @@ export const PartMasterView: React.FC = () => {
                                 setInlineEditRowData(null);
                               }}
                               className="p-1 bg-[#222222] hover:bg-[#333333] text-slate-400 hover:text-white border border-[#666666] cursor-pointer"
-                              title="ยกเลิก (Cancel)"
+                              title={tr('ยกเลิก (Cancel)', 'Cancel', '취소')}
                             >
                               <X className="w-3.5 h-3.5" />
                             </button>
@@ -1994,7 +2032,7 @@ export const PartMasterView: React.FC = () => {
                               setSelectedPartFor3D(item);
                             }}
                             className="group/photo relative w-12 h-12 mx-auto rounded-md overflow-hidden border border-emerald-500/60 bg-black cursor-pointer hover:border-cyan-400 shadow-sm transition-all hover:scale-105"
-                            title={`คลิกเพื่อดูรูปชิ้นงานจริงขยายใหญ่ (${item.partName})`}
+                            title={tr(`คลิกเพื่อดูรูปชิ้นงานจริงขยายใหญ่ (${item.partName})`, `Click to view workpiece photo (${item.partName})`, `실물 사진 확대 보기 (${item.partName})`)}
                           >
                             <img 
                               src={partPhotosMap[item.partCode].photoUrl} 
@@ -2007,7 +2045,7 @@ export const PartMasterView: React.FC = () => {
                               <Eye className="w-4 h-4 text-cyan-300 drop-shadow" />
                             </div>
                             <div className="absolute bottom-0 inset-x-0 bg-emerald-950/90 text-emerald-300 text-[8px] font-bold py-0.2 leading-none text-center">
-                              รูปจริง
+                              {tr('รูปจริง', 'Photo', '실물')}
                             </div>
                           </div>
                         ) : (
@@ -2018,7 +2056,7 @@ export const PartMasterView: React.FC = () => {
                               setSelectedPartFor3D(item);
                             }}
                             className="w-12 h-12 mx-auto rounded-md border border-dashed border-[#555566] hover:border-cyan-400 bg-[#16161a] hover:bg-cyan-950/30 flex flex-col items-center justify-center gap-0.5 transition-all group/empty cursor-pointer text-slate-400 hover:text-cyan-300"
-                            title={`คลิกเพื่อลงรูปชิ้นงานจริง (${item.partName})`}
+                            title={tr(`คลิกเพื่อลงรูปชิ้นงานจริง (${item.partName})`, `Click to upload workpiece photo (${item.partName})`, `실물 사진 업로드 (${item.partName})`)}
                           >
                             {/* Blueprint wireframe schematic illustration */}
                             <svg className="w-5 h-5 text-cyan-500/70 group-hover/empty:text-cyan-400 transition-colors" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
@@ -2028,7 +2066,7 @@ export const PartMasterView: React.FC = () => {
                               <line x1="3" y1="12" x2="21" y2="12" strokeDasharray="1 2" opacity="0.6" />
                             </svg>
                             <span className="text-[9px] font-sans font-medium text-cyan-300/80 group-hover/empty:text-cyan-200 leading-none">
-                              + ลงรูป
+                              {tr('+ ลงรูป', '+ Photo', '+ 사진')}
                             </span>
                           </button>
                         )}
@@ -2040,7 +2078,7 @@ export const PartMasterView: React.FC = () => {
                             <span 
                               onClick={() => setSelectedPartFor3D(item)} 
                               className="block cursor-pointer hover:text-cyan-300 transition-colors leading-tight"
-                              title="คลิกเพื่อดูรูปชิ้นงานและตารางสเปกคำนวณรอบเจียร"
+                              title={tr('คลิกเพื่อดูรูปชิ้นงานและตารางสเปกคำนวณรอบเจียร', 'Click to view workpiece photo & regrind ladder', '부품 사진 및 연삭 단계표를 보려면 클릭')}
                             >
                               {item.partName}
                             </span>
@@ -2059,9 +2097,9 @@ export const PartMasterView: React.FC = () => {
                                 </span>
                               )}
                               {partPhotosMap[item.partCode] && (
-                                <span className="text-[9px] px-1.5 py-0.2 rounded bg-emerald-950/80 text-emerald-300 border border-emerald-500/40 font-bold flex items-center gap-0.5" title="มีรูปถ่ายชิ้นงานจริงแล้ว">
+                                <span className="text-[9px] px-1.5 py-0.2 rounded bg-emerald-950/80 text-emerald-300 border border-emerald-500/40 font-bold flex items-center gap-0.5" title={tr('มีรูปถ่ายชิ้นงานจริงแล้ว', 'Workpiece photo uploaded', '실물 사진 등록됨')}>
                                   <Camera className="w-2.5 h-2.5" />
-                                  <span>มีรูปจริง</span>
+                                  <span>{tr('มีรูปจริง', 'Photo OK', '사진 있음')}</span>
                                 </span>
                               )}
                             </div>
@@ -2074,7 +2112,7 @@ export const PartMasterView: React.FC = () => {
                                 setSelectedPartForQrModal(item);
                               }}
                               className="p-1 rounded bg-[#111111] hover:bg-cyan-950 text-slate-400 hover:text-cyan-300 border border-[#444444] transition-all cursor-pointer opacity-80 group-hover:opacity-100"
-                              title="พิมพ์ฉลาก Tooling QR Code & Barcode (Idea 5 & 7)"
+                              title={tr('พิมพ์ฉลาก Tooling QR Code & Barcode', 'Print Tooling QR Code & Barcode Label', '부품 QR 코드 및 바코드 라벨 인쇄')}
                             >
                               <QrCode className="w-3.5 h-3.5" />
                             </button>
@@ -2195,25 +2233,29 @@ export const PartMasterView: React.FC = () => {
                               }}
                               disabled={partMasters.findIndex(p => p.partCode === item.partCode) === 0}
                               className={`p-0.5 rounded ${partMasters.findIndex(p => p.partCode === item.partCode) === 0 ? 'text-slate-800 cursor-not-allowed' : 'text-emerald-500 hover:text-emerald-400 hover:bg-emerald-500/10 cursor-pointer'}`}
-                              title="ย้ายไปบนสุด (Move to Top)"
+                              title={tr('ย้ายไปบนสุด (Move to Top)', 'Move to Top', '맨 위로 이동')}
                             >
                               <ChevronsUp className="w-3 h-3" />
                             </button>
                             <button
                               onClick={(e) => {
                                 e.stopPropagation();
-                                const targetNoStr = window.prompt(`สลับตำแหน่ง No. ${item.no} กับ No. ? (1-${partMasters.length})`);
+                                const targetNoStr = window.prompt(tr(
+                                  `สลับตำแหน่ง No. ${item.no} กับ No. ? (1-${partMasters.length})`,
+                                  `Swap position No. ${item.no} with No. ? (1-${partMasters.length})`,
+                                  `순서 ${item.no}번을 몇 번과 교환하시겠습니까? (1-${partMasters.length})`
+                                ));
                                 if (targetNoStr) {
                                   const targetNo = parseInt(targetNoStr);
                                   if (!isNaN(targetNo) && targetNo >= 1 && targetNo <= partMasters.length) {
                                     handleMovePart(item.partCode, 'swap', targetNo - 1);
                                   } else {
-                                    showToast('กรุณาระบุลำดับที่ถูกต้อง', 'error');
+                                    showToast(tr('กรุณาระบุลำดับที่ถูกต้อง', 'Please enter a valid row number.', '올바른 번호를 입력하세요.'), 'error');
                                   }
                                 }
                               }}
                               className="p-0.5 rounded text-sky-400 hover:text-sky-300 hover:bg-sky-400/10 cursor-pointer"
-                              title="ย้ายไปยังลำดับที่... (Move to Position)"
+                              title={tr('ย้ายไปยังลำดับที่... (Move to Position)', 'Move to Position...', '지정 위치로 이동...')}
                             >
                               <Repeat className="w-3 h-3" />
                             </button>
@@ -2224,7 +2266,7 @@ export const PartMasterView: React.FC = () => {
                               }}
                               disabled={partMasters.findIndex(p => p.partCode === item.partCode) === 0}
                               className={`p-0.5 rounded ${partMasters.findIndex(p => p.partCode === item.partCode) === 0 ? 'text-slate-800 cursor-not-allowed' : 'text-slate-400 hover:text-white hover:bg-slate-700 cursor-pointer'}`}
-                              title="เลื่อนขึ้น (Move Up)"
+                              title={tr('เลื่อนขึ้น (Move Up)', 'Move Up', '위로 이동')}
                             >
                               <ArrowUp className="w-3 h-3" />
                             </button>
@@ -2235,7 +2277,7 @@ export const PartMasterView: React.FC = () => {
                               }}
                               disabled={partMasters.findIndex(p => p.partCode === item.partCode) === partMasters.length - 1}
                               className={`p-0.5 rounded ${partMasters.findIndex(p => p.partCode === item.partCode) === partMasters.length - 1 ? 'text-slate-800 cursor-not-allowed' : 'text-slate-400 hover:text-white hover:bg-slate-700 cursor-pointer'}`}
-                              title="เลื่อนลง (Move Down)"
+                              title={tr('เลื่อนลง (Move Down)', 'Move Down', '아래로 이동')}
                             >
                               <ArrowDown className="w-3 h-3" />
                             </button>
@@ -2246,7 +2288,7 @@ export const PartMasterView: React.FC = () => {
                               }}
                               disabled={partMasters.findIndex(p => p.partCode === item.partCode) === partMasters.length - 1}
                               className={`p-0.5 rounded ${partMasters.findIndex(p => p.partCode === item.partCode) === partMasters.length - 1 ? 'text-slate-800 cursor-not-allowed' : 'text-rose-500 hover:text-rose-400 hover:bg-rose-500/10 cursor-pointer'}`}
-                              title="ย้ายไปล่างสุด (Move to Bottom)"
+                              title={tr('ย้ายไปล่างสุด (Move to Bottom)', 'Move to Bottom', '맨 아래로 이동')}
                             >
                               <ChevronsDown className="w-3 h-3" />
                             </button>
@@ -2259,7 +2301,7 @@ export const PartMasterView: React.FC = () => {
                               handleStartInlineEdit(item);
                             }}
                             className="p-1 bg-[#111111] hover:bg-[#333333] text-[#00FF00] border border-[#555555] hover:border-[#00FF00] transition-colors cursor-pointer"
-                            title="แก้ไขข้อมูลชิ้นส่วนพาร์ทแบบ Inline (Edit Part Row)"
+                            title={tr('แก้ไขข้อมูลชิ้นส่วนพาร์ทแบบ Inline (Edit Part Row)', 'Edit Part Row Inline', '인라인 행 편집')}
                           >
                             <Edit3 className="w-3.5 h-3.5" />
                           </button>
@@ -2271,7 +2313,7 @@ export const PartMasterView: React.FC = () => {
                               setDeleteTargetPart(item);
                             }}
                             className="p-1 bg-[#111111] hover:bg-[#2b000a] text-slate-400 hover:text-[#C40045] border border-[#555555] hover:border-[#C40045] transition-colors cursor-pointer"
-                            title="ลบชิ้นส่วนนี้ (Delete Part)"
+                            title={tr('ลบชิ้นส่วนนี้ (Delete Part)', 'Delete Part', '부품 삭제')}
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -2294,10 +2336,14 @@ export const PartMasterView: React.FC = () => {
         isOpen={!!deleteTargetPart}
         onClose={() => setDeleteTargetPart(null)}
         onConfirm={handleConfirmDeletePart}
-        title="ยืนยันการลบชิ้นส่วนแม่พิมพ์ (Delete Part Master)"
+        title={tr('ยืนยันการลบชิ้นส่วนแม่พิมพ์ (Delete Part Master)', 'Confirm Delete Part Master', '부품 마스터 삭제 확인')}
         itemName={deleteTargetPart ? `${deleteTargetPart.partName} (${deleteTargetPart.partCode})` : ''}
         itemDetails={deleteTargetPart ? `Stage: ${deleteTargetPart.stage} | Total Installed: ${deleteTargetPart.installQty.totalQty} EA` : ''}
-        warningText="การลบชิ้นส่วนนี้จะลบสเปกอายุการใช้งาน (Life Standards) และจำนวนติดตั้งในสายการผลิต (Matrix) ทั้งหมดออกอย่างถาวร"
+        warningText={tr(
+          'การลบชิ้นส่วนนี้จะลบสเปกอายุการใช้งาน (Life Standards) และจำนวนติดตั้งในสายการผลิต (Matrix) ทั้งหมดออกอย่างถาวร',
+          'Deleting this part will permanently remove its Life Standards and all Line Installation Quantities from the Matrix.',
+          '이 부품을 삭제하면 수명 기준(Life Standards) 및 모든 라인 장착 수량 데이터가 영구 삭제됩니다.'
+        )}
       />
 
       {/* ======================================================== */}

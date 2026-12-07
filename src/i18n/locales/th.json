@@ -14,6 +14,9 @@
     "partReplacement": "เปลี่ยนอะไหล่ & ผัง 2D",
     "regrindingHub": "เจียรลับคมแม่พิมพ์",
     "dieAndPartMaster": "จัดการแม่พิมพ์/อะไหล่",
+    "manual": "คู่มือใช้งาน",
+    "operatorGuide": "คู่มือใช้งานระบบ",
+    "plcConfig": "เชื่อมต่อ PLC & Gateway",
     "systemSettings": "ตั้งค่าระบบ"
   },
   "tv": {

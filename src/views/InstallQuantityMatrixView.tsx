@@ -60,6 +60,10 @@ export const InstallQuantityMatrixView: React.FC<InstallQuantityMatrixViewProps>
   onNavigateToMaster
 }) => {
   const { language } = useLanguage();
+  const isTH = language === 'TH';
+  const isKO = language === 'KO';
+  const tr = (th: string, en: string, ko: string) => (isTH ? th : isKO ? ko : en);
+
   const [lines, setLines] = useState<LineActiveConfiguration[]>([]);
   const [partMasters, setPartMasters] = useState<PartMaster[]>([]);
   const [searchTerm, setSearchTerm] = useState<string>('');
@@ -121,7 +125,7 @@ export const InstallQuantityMatrixView: React.FC<InstallQuantityMatrixViewProps>
 
   const handleSaveNewRowInline = () => {
     if (!newRowData.partName.trim()) {
-      setErrorMsg('กรุณากรอก Part Name');
+      setErrorMsg(tr('กรุณากรอก Part Name', 'Please enter Part Name', '부품명(Part Name)을 입력하세요'));
       setTimeout(() => setErrorMsg(null), 4000);
       return;
     }
@@ -131,7 +135,13 @@ export const InstallQuantityMatrixView: React.FC<InstallQuantityMatrixViewProps>
 
     const exists = partMasters.some(p => p.partCode.toUpperCase() === finalPartCode);
     if (exists) {
-      setErrorMsg(`รหัส Part Code "${finalPartCode}" มีอยู่ในระบบแล้ว กรุณาใช้รหัสอื่น`);
+      setErrorMsg(
+        tr(
+          `รหัส Part Code "${finalPartCode}" มีอยู่ในระบบแล้ว กรุณาใช้รหัสอื่น`,
+          `Part Code "${finalPartCode}" already exists. Please use a different code.`,
+          `부품 코드 "${finalPartCode}"가 이미 존재합니다. 다른 코드를 입력하세요.`
+        )
+      );
       setTimeout(() => setErrorMsg(null), 4000);
       return;
     }
@@ -184,10 +194,16 @@ export const InstallQuantityMatrixView: React.FC<InstallQuantityMatrixViewProps>
         }
       });
       loadData();
-      setSaveSuccessMsg(`เพิ่มชิ้นส่วน "${newPart.partName}" (${finalPartCode}) สำเร็จแล้ว`);
+      setSaveSuccessMsg(
+        tr(
+          `เพิ่มชิ้นส่วน "${newPart.partName}" (${finalPartCode}) สำเร็จแล้ว`,
+          `Added part "${newPart.partName}" (${finalPartCode}) successfully`,
+          `부품 "${newPart.partName}" (${finalPartCode}) 추가 완료`
+        )
+      );
       setTimeout(() => setSaveSuccessMsg(null), 4000);
     } catch (err: any) {
-      setErrorMsg(`เกิดข้อผิดพลาด: ${err.message}`);
+      setErrorMsg(tr(`เกิดข้อผิดพลาด: ${err.message}`, `Error: ${err.message}`, `오류 발생: ${err.message}`));
       setTimeout(() => setErrorMsg(null), 4000);
     }
   };
@@ -353,7 +369,15 @@ export const InstallQuantityMatrixView: React.FC<InstallQuantityMatrixViewProps>
   // Cancel Edit Mode
   const handleCancelEdit = () => {
     if (hasUnsavedChanges) {
-      if (!window.confirm('คุณมีการแก้ไขที่ยังไม่ได้บันทึก ต้องการยกเลิกใช่หรือไม่?')) {
+      if (
+        !window.confirm(
+          tr(
+            'คุณมีการแก้ไขที่ยังไม่ได้บันทึก ต้องการยกเลิกใช่หรือไม่?',
+            'You have unsaved changes. Discard them?',
+            '저장하지 않은 변경 사항이 있습니다. 취소하시겠습니까?'
+          )
+        )
+      ) {
         return;
       }
     }
@@ -411,7 +435,13 @@ export const InstallQuantityMatrixView: React.FC<InstallQuantityMatrixViewProps>
     setIsEditing(true);
     setHasUnsavedChanges(true);
     setShowBatchModal(false);
-    setSaveSuccessMsg(`ดำเนินการ Batch Update เสร็จสิ้น (${affectedCount} จุด) - กรุณากดบันทึกเพื่อยืนยัน`);
+    setSaveSuccessMsg(
+      tr(
+        `ดำเนินการ Batch Update เสร็จสิ้น (${affectedCount} จุด) - กรุณากดบันทึกเพื่อยืนยัน`,
+        `Batch Update applied (${affectedCount} cells) — Click Save to confirm`,
+        `일괄 업데이트 완료 (${affectedCount}개 항목) — 저장 버튼을 눌러 확정하세요`
+      )
+    );
   };
 
   // Save All Changes to Database
@@ -444,10 +474,16 @@ export const InstallQuantityMatrixView: React.FC<InstallQuantityMatrixViewProps>
 
       setIsEditing(false);
       setHasUnsavedChanges(false);
-      setSaveSuccessMsg(`บันทึกจำนวนติดตั้ง ${partMasters.length} รายการลงในฐานข้อมูลสำเร็จแล้ว`);
+      setSaveSuccessMsg(
+        tr(
+          `บันทึกจำนวนติดตั้ง ${partMasters.length} รายการลงในฐานข้อมูลสำเร็จแล้ว`,
+          `Saved install quantities for ${partMasters.length} parts`,
+          `${partMasters.length}개 부품의 장착 수량을 저장했습니다`
+        )
+      );
       setTimeout(() => setSaveSuccessMsg(null), 4000);
     } catch (err: any) {
-      setErrorMsg(`เกิดข้อผิดพลาดในการบันทึก: ${err.message}`);
+      setErrorMsg(tr(`เกิดข้อผิดพลาดในการบันทึก: ${err.message}`, `Save error: ${err.message}`, `저장 오류: ${err.message}`));
       setTimeout(() => setErrorMsg(null), 4000);
     }
   };
@@ -457,11 +493,17 @@ export const InstallQuantityMatrixView: React.FC<InstallQuantityMatrixViewProps>
     if (!deleteTargetPart) return;
     try {
       storageService.deletePartMaster(deleteTargetPart.partCode);
-      setSaveSuccessMsg(`ลบชิ้นส่วน ${deleteTargetPart.partName} (${deleteTargetPart.partCode}) เรียบร้อยแล้ว`);
+      setSaveSuccessMsg(
+        tr(
+          `ลบชิ้นส่วน ${deleteTargetPart.partName} (${deleteTargetPart.partCode}) เรียบร้อยแล้ว`,
+          `Deleted part ${deleteTargetPart.partName} (${deleteTargetPart.partCode})`,
+          `부품 ${deleteTargetPart.partName} (${deleteTargetPart.partCode}) 삭제 완료`
+        )
+      );
       setDeleteTargetPart(null);
       loadData();
     } catch (err: any) {
-      setErrorMsg(`ลบไม่สำเร็จ: ${err.message}`);
+      setErrorMsg(tr(`ลบไม่สำเร็จ: ${err.message}`, `Delete failed: ${err.message}`, `삭제 실패: ${err.message}`));
       setTimeout(() => setErrorMsg(null), 4000);
     }
   };
@@ -536,10 +578,10 @@ export const InstallQuantityMatrixView: React.FC<InstallQuantityMatrixViewProps>
                 type="button"
                 onClick={() => setIsStageManagerOpen(true)}
                 className="px-2.5 py-1.5 bg-[#1a1a1a] hover:bg-[#252525] text-[#00FF00] border border-[#666666] text-xs font-bold rounded flex items-center gap-1 cursor-pointer transition-all whitespace-nowrap"
-                title="เปิดหน้าต่างจัดกลุ่มและจัดการ Stage"
+                title={tr('เปิดหน้าต่างจัดกลุ่มและจัดการ Stage', 'Open Stage Grouping & Management', '스테이지 그룹 관리 창 열기')}
               >
                 <Sliders className="w-3.5 h-3.5 text-[#00FF00]" />
-                <span>⚙️ {language === 'TH' ? 'จัดกลุ่ม Stage' : language === 'KO' ? '스테이지 그룹 관리' : 'Group Stages'}</span>
+                <span>⚙️ {tr('จัดกลุ่ม Stage', 'Group Stages', '스테이지 그룹 관리')}</span>
               </button>
             </div>
 
@@ -550,13 +592,7 @@ export const InstallQuantityMatrixView: React.FC<InstallQuantityMatrixViewProps>
                 type="text"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                placeholder={
-                  language === 'TH'
-                    ? 'ค้นหาชื่อชิ้นส่วน หรือ Stage...'
-                    : language === 'KO'
-                    ? '부품명 또는 스테이지 검색...'
-                    : 'Search Part Name or Stage...'
-                }
+                placeholder={tr('ค้นหาชื่อชิ้นส่วน หรือ Stage...', 'Search Part Name or Stage...', '부품명 또는 스테이지 검색...')}
                 className="w-full pl-8 pr-7 py-1.5 bg-[#1a1a1a] border border-[#666666] text-xs text-white placeholder-slate-500 font-mono focus:outline-none focus:border-[#00FF00]"
               />
               {searchTerm && (
@@ -583,13 +619,7 @@ export const InstallQuantityMatrixView: React.FC<InstallQuantityMatrixViewProps>
               }`}
             >
               <Plus className="w-4 h-4" />
-              <span>
-                {language === 'TH'
-                  ? '+ เพิ่มรายการใหม่ (Add Part Master)'
-                  : language === 'KO'
-                  ? '+ 새 부품 추가 (Add Part Master)'
-                  : '+ Add Part Master'}
-              </span>
+              <span>{tr('+ เพิ่มรายการใหม่ (Add Part Master)', '+ Add Part Master', '+ 새 부품 추가 (Add Part Master)')}</span>
             </button>
 
             {isEditing ? (
@@ -600,7 +630,7 @@ export const InstallQuantityMatrixView: React.FC<InstallQuantityMatrixViewProps>
                   className="px-3 py-1.5 bg-[#222222] hover:bg-[#333333] text-slate-300 text-xs font-bold border border-[#666666] flex items-center gap-1.5 transition-colors cursor-pointer"
                 >
                   <X className="w-3.5 h-3.5" />
-                  <span>ยกเลิก</span>
+                  <span>{tr('ยกเลิก', 'Cancel', '취소')}</span>
                 </button>
                 <button
                   type="button"
@@ -608,7 +638,13 @@ export const InstallQuantityMatrixView: React.FC<InstallQuantityMatrixViewProps>
                   className="px-4 py-1.5 bg-[#00FF00] hover:bg-[#00dd00] text-black font-black text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
                 >
                   <Save className="w-3.5 h-3.5" />
-                  <span>บันทึกการแก้ไข ({hasUnsavedChanges ? 'มีการเปลี่ยนแปลง' : 'พร้อมบันทึก'})</span>
+                  <span>
+                    {tr('บันทึกการแก้ไข', 'Save Changes', '변경 사항 저장')} (
+                    {hasUnsavedChanges
+                      ? tr('มีการเปลี่ยนแปลง', 'Unsaved Changes', '변경됨')
+                      : tr('พร้อมบันทึก', 'Ready', '저장 준비')}
+                    )
+                  </span>
                 </button>
               </>
             ) : (
@@ -619,7 +655,7 @@ export const InstallQuantityMatrixView: React.FC<InstallQuantityMatrixViewProps>
                   className="px-3 py-1.5 bg-[#1a1a1a] hover:bg-[#262626] text-slate-300 border border-[#666666] text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
                 >
                   <FileSpreadsheet className="w-3.5 h-3.5 text-[#00FF00]" />
-                  <span>Export Excel (.xlsx)</span>
+                  <span>{tr('ส่งออก Excel (.xlsx)', 'Export Excel (.xlsx)', 'Excel 내보내기 (.xlsx)')}</span>
                 </button>
                 <button
                   type="button"
@@ -627,7 +663,7 @@ export const InstallQuantityMatrixView: React.FC<InstallQuantityMatrixViewProps>
                   className="px-3.5 py-1.5 bg-[#1a1a1a] hover:bg-[#262626] text-[#00FF00] border border-[#00FF00] font-black text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
                 >
                   <Edit3 className="w-3.5 h-3.5" />
-                  <span>แก้ไขตัวเลขในตาราง (Edit Cells)</span>
+                  <span>{tr('แก้ไขตัวเลขในตาราง (Edit Cells)', 'Edit Table Quantities', '표 수량 편집 (Edit Cells)')}</span>
                 </button>
               </>
             )}
@@ -644,13 +680,13 @@ export const InstallQuantityMatrixView: React.FC<InstallQuantityMatrixViewProps>
           <div className="flex items-center gap-2">
             <Layers className="w-4 h-4 text-[#00FF00]" />
             <span className="text-xs font-bold text-white font-mono uppercase tracking-wider">
-              INSTALLED QUANTITY MATRIX ({matrixRows.length} รายการ)
+              INSTALLED QUANTITY MATRIX ({tr(`${matrixRows.length} รายการ`, `${matrixRows.length} items`, `${matrixRows.length}개`)})
             </span>
           </div>
           <div className="flex items-center gap-3 text-[11px] text-slate-400 font-mono">
             <span className="flex items-center gap-1">
               <span className="w-2 h-2 rounded-full bg-[#00FF00]"></span>
-              <span>หัวตารางล็อกคงที่ (Locked Sticky Header)</span>
+              <span>{tr('หัวตารางล็อกคงที่ (Locked Sticky Header)', 'Locked Sticky Header', '상단 헤더 고정됨 (Sticky Header)')}</span>
             </span>
           </div>
         </div>
@@ -783,7 +819,7 @@ export const InstallQuantityMatrixView: React.FC<InstallQuantityMatrixViewProps>
                   <td className="py-1 px-1 border-r border-[#444444]">
                     <input
                       type="text"
-                      placeholder="Part Name (e.g. Louver Punch)"
+                      placeholder={tr('ชื่อชิ้นส่วน (เช่น Louver Punch)', 'Part Name (e.g. Louver Punch)', '부품명 (예: Louver Punch)')}
                       value={newRowData.partName}
                       onChange={e => setNewRowData({ ...newRowData, partName: e.target.value })}
                       className="w-full bg-[#111111] text-white border border-[#00FF00] px-1.5 py-0.5 text-xs font-bold font-mono focus:outline-none"
@@ -818,16 +854,16 @@ export const InstallQuantityMatrixView: React.FC<InstallQuantityMatrixViewProps>
                         type="button"
                         onClick={handleSaveNewRowInline}
                         className="px-2 py-0.5 bg-[#00FF00] hover:bg-[#00dd00] text-black font-bold text-[11px] rounded flex items-center gap-0.5 cursor-pointer shadow-sm"
-                        title="บันทึกรายการใหม่"
+                        title={tr('บันทึกรายการใหม่', 'Save New Part', '새 부품 저장')}
                       >
                         <Check className="w-3.5 h-3.5" />
-                        <span>บันทึก</span>
+                        <span>{tr('บันทึก', 'Save', '저장')}</span>
                       </button>
                       <button
                         type="button"
                         onClick={() => setIsAddingInline(false)}
                         className="p-1 bg-[#222222] hover:bg-[#333333] text-rose-400 rounded border border-[#666666] cursor-pointer"
-                        title="ยกเลิก"
+                        title={tr('ยกเลิก', 'Cancel', '취소')}
                       >
                         <X className="w-3.5 h-3.5" />
                       </button>
@@ -840,7 +876,11 @@ export const InstallQuantityMatrixView: React.FC<InstallQuantityMatrixViewProps>
               {filteredRows.length === 0 && !isAddingInline ? (
                 <tr>
                   <td colSpan={12} className="py-8 text-center text-slate-500 bg-[#161616] border-b border-[#666666]">
-                    ไม่พบรายการชิ้นส่วนที่ตรงกับคำค้นหา "{searchTerm}"
+                    {tr(
+                      `ไม่พบรายการชิ้นส่วนที่ตรงกับคำค้นหา "${searchTerm}"`,
+                      `No parts matching "${searchTerm}"`,
+                      `"${searchTerm}"에 해당하는 부품을 찾을 수 없습니다`
+                    )}
                   </td>
                 </tr>
               ) : (
@@ -919,7 +959,7 @@ export const InstallQuantityMatrixView: React.FC<InstallQuantityMatrixViewProps>
                             type="button"
                             onClick={() => handleOpenEditModalForRow(row)}
                             className="p-1 bg-[#111111] hover:bg-[#333333] text-[#00FF00] border border-[#555555] hover:border-[#00FF00] transition-colors cursor-pointer"
-                            title="แก้ไขข้อมูลพาร์ท (Edit Part Details)"
+                            title={tr('แก้ไขข้อมูลพาร์ท (Edit Part Details)', 'Edit Part Details', '부품 상세 정보 편집')}
                           >
                             <Edit3 className="w-3.5 h-3.5" />
                           </button>
@@ -933,7 +973,7 @@ export const InstallQuantityMatrixView: React.FC<InstallQuantityMatrixViewProps>
                               total: row.total
                             })}
                             className="p-1 bg-[#111111] hover:bg-[#2b000a] text-slate-400 hover:text-[#C40045] border border-[#555555] hover:border-[#C40045] transition-colors cursor-pointer"
-                            title="ลบพาร์ทนี้ (Delete Part)"
+                            title={tr('ลบพาร์ทนี้ (Delete Part)', 'Delete Part', '이 부품 삭제')}
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -950,7 +990,7 @@ export const InstallQuantityMatrixView: React.FC<InstallQuantityMatrixViewProps>
             <tfoot>
               <tr className="bg-[#333344] text-white font-bold border-t-2 border-[#666666] text-xs select-none">
                 <td colSpan={3} className="py-1.5 px-2 text-right font-black uppercase tracking-wider text-slate-200 border-r border-[#555555]">
-                  TOTAL ACTIVE TOOLING PER LINE (EA):
+                  {tr('รวมอะไหล่ติดตั้งแต่ละสายการผลิต (EA):', 'TOTAL ACTIVE TOOLING PER LINE (EA):', '라인별 총 장착 수량 (EA):')}
                 </td>
                 {LINE_COLUMNS.map(col => (
                   <td key={col.id} className="py-1.5 px-2 text-center border-r border-[#555555] font-mono font-black text-[#00FF00] text-xs">
@@ -961,7 +1001,7 @@ export const InstallQuantityMatrixView: React.FC<InstallQuantityMatrixViewProps>
                   {formatShots(grandTotalActiveTooling)}
                 </td>
                 <td className="py-1.5 px-2 text-center bg-[#282838] text-[10px] text-slate-400">
-                  {filteredRows.length} พาร์ท
+                  {tr(`${filteredRows.length} พาร์ท`, `${filteredRows.length} parts`, `${filteredRows.length}개`)}
                 </td>
               </tr>
             </tfoot>
@@ -979,10 +1019,14 @@ export const InstallQuantityMatrixView: React.FC<InstallQuantityMatrixViewProps>
         isOpen={!!deleteTargetPart}
         onClose={() => setDeleteTargetPart(null)}
         onConfirm={handleConfirmDelete}
-        title="ยืนยันการลบชิ้นส่วน (Delete Part)"
+        title={tr('ยืนยันการลบชิ้นส่วน (Delete Part)', 'Confirm Part Deletion', '부품 삭제 확인')}
         itemName={deleteTargetPart ? `${deleteTargetPart.partName} (${deleteTargetPart.partCode})` : "" }
         itemDetails={deleteTargetPart ? `Stage: ${deleteTargetPart.stage} | Total Installed: ${deleteTargetPart.total} EA` : "" }
-        warningText="การลบพาร์ทจากหน้านี้ จะเป็นการลบออกจากฐานข้อมูล Part Master ทั้งหมดอย่างถาวร"
+        warningText={tr(
+          'การลบพาร์ทจากหน้านี้ จะเป็นการลบออกจากฐานข้อมูล Part Master ทั้งหมดอย่างถาวร',
+          'Deleting a part here permanently removes it from the entire Part Master database.',
+          '여기서 부품을 삭제하면 Part Master 데이터베이스에서 영구적으로 삭제됩니다.'
+        )}
       />
 
       {/* Stage Grouping Management Modal */}

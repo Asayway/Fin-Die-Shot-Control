@@ -56,7 +56,13 @@ export const Header: React.FC<HeaderProps> = ({
                   type="button"
                   onClick={() => onNavigate('plc-config')}
                   className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-0.5 text-[10px] font-bold border rounded-full bg-amber-950/60 hover:bg-amber-900/80 text-amber-300 border-amber-500/40 shadow-[0_0_12px_rgba(245,158,11,0.25)] font-mono cursor-pointer transition-all active:scale-95"
-                  title="คลิกเพื่อเปิดหน้าตั้งค่าการเชื่อมต่อ PLC"
+                  title={
+                    activeLang === 'TH'
+                      ? 'คลิกเพื่อเปิดหน้าตั้งค่าการเชื่อมต่อ PLC'
+                      : activeLang === 'KO'
+                      ? '클릭하여 PLC 연결 설정 열기'
+                      : 'Click to open PLC Connection Settings'
+                  }
                 >
                   <Radio className="w-2.5 h-2.5 animate-pulse text-amber-400" />
                   SIMULATION ACTIVE
@@ -66,7 +72,13 @@ export const Header: React.FC<HeaderProps> = ({
                   type="button"
                   onClick={() => onNavigate('plc-config')}
                   className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-0.5 text-[10px] font-bold border rounded-full bg-emerald-950/60 hover:bg-emerald-900/80 text-emerald-300 border-emerald-500/40 shadow-[0_0_12px_rgba(16,185,129,0.25)] font-mono cursor-pointer transition-all active:scale-95"
-                  title="คลิกเพื่อเปิดหน้าตั้งค่าการเชื่อมต่อ PLC"
+                  title={
+                    activeLang === 'TH'
+                      ? 'คลิกเพื่อเปิดหน้าตั้งค่าการเชื่อมต่อ PLC'
+                      : activeLang === 'KO'
+                      ? '클릭하여 PLC 연결 설정 열기'
+                      : 'Click to open PLC Connection Settings'
+                  }
                 >
                   <Radio className="w-2.5 h-2.5 animate-pulse text-emerald-400" />
                   PLC CONNECTED
@@ -76,7 +88,13 @@ export const Header: React.FC<HeaderProps> = ({
                   type="button"
                   onClick={() => onNavigate('plc-config')}
                   className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-0.5 text-[10px] font-bold border rounded-full bg-rose-950/60 hover:bg-rose-900/80 text-rose-300 border-rose-500/40 shadow-[0_0_12px_rgba(244,63,94,0.25)] font-mono cursor-pointer transition-all active:scale-95"
-                  title="คลิกเพื่อเปิดหน้าตั้งค่าการเชื่อมต่อ PLC"
+                  title={
+                    activeLang === 'TH'
+                      ? 'คลิกเพื่อเปิดหน้าตั้งค่าการเชื่อมต่อ PLC'
+                      : activeLang === 'KO'
+                      ? '클릭하여 PLC 연결 설정 열기'
+                      : 'Click to open PLC Connection Settings'
+                  }
                 >
                   <Radio className="w-2.5 h-2.5 text-rose-400" />
                   CONNECTION LOST
@@ -103,7 +121,13 @@ export const Header: React.FC<HeaderProps> = ({
                   ? 'bg-cyan-400 text-slate-950 font-black shadow-[0_0_10px_rgba(6,182,212,0.5)]'
                   : 'text-slate-400 hover:text-white hover:bg-white/[0.06]'
               }`}
-              title="ภาษาไทย (Thai)"
+              title={
+                activeLang === 'TH'
+                  ? 'ภาษาไทย (Thai)'
+                  : activeLang === 'KO'
+                  ? '태국어 (Thai)'
+                  : 'Thai'
+              }
             >
               <span>TH</span>
             </button>

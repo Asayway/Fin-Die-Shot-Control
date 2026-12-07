@@ -9,10 +9,10 @@ import {
   Layers, 
   Activity,
   CheckSquare,
-  Square,
-  Play
+  Square
 } from 'lucide-react';
 import { ProductionLineId, MachineStatus } from '../../types';
+import { useLanguage } from '../../i18n';
 
 export interface TvAutoCycleConfig {
   order: ProductionLineId[];
@@ -136,6 +136,11 @@ export const TvAutoCycleOrderModal: React.FC<TvAutoCycleOrderModalProps> = ({
   getLineLabel,
   getLineSubTag
 }) => {
+  const { language } = useLanguage();
+  const isTH = language === 'TH';
+  const isKO = language === 'KO';
+  const tr = (th: string, en: string, ko: string) => (isTH ? th : isKO ? ko : en);
+
   const [localOrder, setLocalOrder] = useState<ProductionLineId[]>(config.order);
   const [localEnabled, setLocalEnabled] = useState<Record<ProductionLineId, boolean>>(config.enabledLines);
   const [localMode, setLocalMode] = useState<'ALL_SEQUENTIAL' | 'CUSTOM_SELECTED' | 'RUNNING_ONLY'>(config.mode);
@@ -287,10 +292,20 @@ export const TvAutoCycleOrderModal: React.FC<TvAutoCycleOrderModalProps> = ({
             </div>
             <div>
               <h2 className="text-sm sm:text-base font-extrabold tracking-wide text-white flex items-center gap-2">
-                <span>ตั้งค่าลำดับการสลับไลน์ TV (Auto Cycle Order)</span>
+                <span>
+                  {tr(
+                    'ตั้งค่าลำดับการสลับไลน์ TV (Auto Cycle Order)',
+                    'TV Auto-Cycle Line Sequence Settings',
+                    'TV 자동 순환 라인 순서 설정'
+                  )}
+                </span>
               </h2>
               <p className="text-[11px] text-slate-400 font-sans mt-0.5">
-                จัดเรียงลำดับการแสดงผลหน้าจอทีวีตามความต้องการ และเลือกเฉพาะไลน์ที่ต้องการหมุนเวียน
+                {tr(
+                  'จัดเรียงลำดับการแสดงผลหน้าจอทีวีตามความต้องการ และเลือกเฉพาะไลน์ที่ต้องการหมุนเวียน',
+                  'Customize the TV display rotation order and choose which production lines to cycle.',
+                  '원하는 대로 TV 화면 순환 순서를 정렬하고 표시할 생산 라인을 선택하세요.'
+                )}
               </p>
             </div>
           </div>
@@ -298,7 +313,7 @@ export const TvAutoCycleOrderModal: React.FC<TvAutoCycleOrderModalProps> = ({
             type="button"
             onClick={onClose}
             className="text-slate-400 hover:text-white bg-white/[0.06] hover:bg-white/[0.15] p-2 rounded-full cursor-pointer transition-all active:scale-95"
-            title="ปิดหน้าต่าง"
+            title={tr('ปิดหน้าต่าง', 'Close', '창 닫기')}
           >
             <X className="w-5 h-5" />
           </button>
@@ -309,7 +324,7 @@ export const TvAutoCycleOrderModal: React.FC<TvAutoCycleOrderModalProps> = ({
           {/* Preset Quick Actions */}
           <div className="flex items-center justify-between flex-wrap gap-2 p-2.5 bg-black/40 rounded-xl border border-white/10">
             <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
-              โหมดลำดับ:
+              {tr('โหมดลำดับ:', 'Sequence Mode:', '순환 모드:')}
             </span>
             <div className="flex items-center gap-1.5 flex-wrap">
               <button
@@ -321,7 +336,7 @@ export const TvAutoCycleOrderModal: React.FC<TvAutoCycleOrderModalProps> = ({
                     : 'bg-white/[0.04] text-slate-300 hover:text-white border-white/10 hover:bg-white/[0.08]'
                 }`}
               >
-                มาตรฐาน (E1 → E5)
+                {tr('มาตรฐาน (E1 → E5)', 'Standard (E1 → E5)', '기본 순서 (E1 → E5)')}
               </button>
               <button
                 type="button"
@@ -332,21 +347,21 @@ export const TvAutoCycleOrderModal: React.FC<TvAutoCycleOrderModalProps> = ({
                     : 'bg-white/[0.04] text-slate-300 hover:text-white border-white/10 hover:bg-white/[0.08]'
                 }`}
               >
-                เฉพาะกำลังผลิต (Running Only)
+                {tr('เฉพาะกำลังผลิต (Running Only)', 'Running Only', '가동 중 라인만 (Running Only)')}
               </button>
               <button
                 type="button"
                 onClick={handleSelectAll}
                 className="px-2 py-1 rounded-lg text-[11px] font-bold bg-white/[0.04] text-cyan-300 hover:text-cyan-200 border border-cyan-500/30 hover:bg-cyan-500/10 transition-all cursor-pointer"
               >
-                เลือกทั้งหมด
+                {tr('เลือกทั้งหมด', 'Select All', '전체 선택')}
               </button>
               <button
                 type="button"
                 onClick={handleDeselectAll}
                 className="px-2 py-1 rounded-lg text-[11px] font-bold bg-white/[0.04] text-slate-400 hover:text-rose-300 border border-white/10 hover:border-rose-500/30 hover:bg-rose-500/10 transition-all cursor-pointer"
               >
-                ล้างทั้งหมด
+                {tr('ล้างทั้งหมด', 'Clear All', '전체 해제')}
               </button>
             </div>
           </div>
@@ -356,16 +371,30 @@ export const TvAutoCycleOrderModal: React.FC<TvAutoCycleOrderModalProps> = ({
             <div className="flex items-center justify-between text-[11px]">
               <span className="font-bold text-cyan-300 flex items-center gap-1.5">
                 <Activity className="w-3.5 h-3.5 text-cyan-400 animate-pulse" />
-                <span>ตัวอย่างเส้นทางการหมุนเวียน (Active Rotation Flow):</span>
+                <span>
+                  {tr(
+                    'ตัวอย่างเส้นทางการหมุนเวียน (Active Rotation Flow):',
+                    'Active Rotation Flow Preview:',
+                    '활성 순환 경로 미리보기:'
+                  )}
+                </span>
               </span>
               <span className="text-cyan-400/80 font-bold">
-                {previewSequence.length} จาก {localOrder.length} ไลน์
+                {tr(
+                  `${previewSequence.length} จาก ${localOrder.length} ไลน์`,
+                  `${previewSequence.length} of ${localOrder.length} Lines`,
+                  `${localOrder.length}개 중 ${previewSequence.length}개 라인`
+                )}
               </span>
             </div>
 
             {previewSequence.length === 0 ? (
               <div className="text-amber-300 text-center py-2 text-[11px] font-bold">
-                ⚠️ ยังไม่ได้เลือกไลน์ใดๆ เลย (กรุณาเลือกอย่างน้อย 1 ไลน์)
+                {tr(
+                  '⚠️ ยังไม่ได้เลือกไลน์ใดๆ เลย (กรุณาเลือกอย่างน้อย 1 ไลน์)',
+                  '⚠️ No lines selected (please select at least 1 line)',
+                  '⚠️ 선택된 라인이 없습니다 (최소 1개 이상 선택하세요)'
+                )}
               </div>
             ) : (
               <div className="flex items-center gap-1.5 overflow-x-auto py-1">
@@ -381,7 +410,11 @@ export const TvAutoCycleOrderModal: React.FC<TvAutoCycleOrderModalProps> = ({
                       }`}>
                         <span className="text-[9px] opacity-75">#{idx + 1}</span>
                         <span>{label}</span>
-                        {isCurrent && <span className="text-[8px] px-1 bg-slate-950 text-cyan-300 rounded">จอตอนนี้</span>}
+                        {isCurrent && (
+                          <span className="text-[8px] px-1 bg-slate-950 text-cyan-300 rounded">
+                            {tr('จอตอนนี้', 'NOW', '현재')}
+                          </span>
+                        )}
                       </div>
                       {idx < previewSequence.length - 1 && (
                         <span className="text-cyan-400 text-xs font-bold flex-shrink-0">➔</span>
@@ -389,7 +422,9 @@ export const TvAutoCycleOrderModal: React.FC<TvAutoCycleOrderModalProps> = ({
                     </React.Fragment>
                   );
                 })}
-                <span className="text-cyan-400/60 text-[10px] font-bold flex-shrink-0 ml-1">➔ (วนกลับ)</span>
+                <span className="text-cyan-400/60 text-[10px] font-bold flex-shrink-0 ml-1">
+                  {tr('➔ (วนกลับ)', '➔ (Loop)', '➔ (반복)')}
+                </span>
               </div>
             )}
           </div>
@@ -397,8 +432,14 @@ export const TvAutoCycleOrderModal: React.FC<TvAutoCycleOrderModalProps> = ({
           {/* Reorderable Items List */}
           <div className="space-y-2">
             <div className="flex items-center justify-between text-[11px] text-slate-400 font-bold px-1">
-              <span>ลำดับและสถานะสายการผลิต (คลิก ⬆️ ⬇️ เพื่อปรับลำดับ):</span>
-              <span>สถานะเครื่องจักร</span>
+              <span>
+                {tr(
+                  'ลำดับและสถานะสายการผลิต (คลิก ⬆️ ⬇️ เพื่อปรับลำดับ):',
+                  'Production Line Order & Status (Click ⬆️ ⬇️ to reorder):',
+                  '생산 라인 순서 및 상태 (⬆️ ⬇️ 클릭으로 순서 조정):'
+                )}
+              </span>
+              <span>{tr('สถานะเครื่องจักร', 'Machine Status', '설비 상태')}</span>
             </div>
 
             <div className="space-y-1.5">
@@ -407,7 +448,6 @@ export const TvAutoCycleOrderModal: React.FC<TvAutoCycleOrderModalProps> = ({
                 const status = getLineMachineStatus(lineId);
                 const isRunning = status === 'RUNNING' || status === 'SIMULATION_ACTIVE';
                 const isIdle = status === 'IDLE';
-                const isStopped = status === 'STOPPED' || status === 'MAINTENANCE';
                 const label = getLineLabel(lineId);
                 const subTag = getLineSubTag(lineId);
                 const isCurrent = lineId === currentLineId;
@@ -449,7 +489,7 @@ export const TvAutoCycleOrderModal: React.FC<TvAutoCycleOrderModalProps> = ({
                         )}
                         {isCurrent && (
                           <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 font-bold">
-                            กำลังแสดงผล
+                            {tr('กำลังแสดงผล', 'Displaying', '표시 중')}
                           </span>
                         )}
                       </button>
@@ -476,7 +516,7 @@ export const TvAutoCycleOrderModal: React.FC<TvAutoCycleOrderModalProps> = ({
                           disabled={index === 0}
                           onClick={() => handleMoveUp(index)}
                           className="p-1 rounded hover:bg-white/15 text-slate-300 hover:text-white disabled:opacity-20 disabled:hover:bg-transparent cursor-pointer disabled:cursor-not-allowed transition-all"
-                          title="เลื่อนขึ้น"
+                          title={tr('เลื่อนขึ้น', 'Move Up', '위로 이동')}
                         >
                           <ArrowUp className="w-3.5 h-3.5" />
                         </button>
@@ -485,7 +525,7 @@ export const TvAutoCycleOrderModal: React.FC<TvAutoCycleOrderModalProps> = ({
                           disabled={index === localOrder.length - 1}
                           onClick={() => handleMoveDown(index)}
                           className="p-1 rounded hover:bg-white/15 text-slate-300 hover:text-white disabled:opacity-20 disabled:hover:bg-transparent cursor-pointer disabled:cursor-not-allowed transition-all"
-                          title="เลื่อนลง"
+                          title={tr('เลื่อนลง', 'Move Down', '아래로 이동')}
                         >
                           <ArrowDown className="w-3.5 h-3.5" />
                         </button>
@@ -506,7 +546,7 @@ export const TvAutoCycleOrderModal: React.FC<TvAutoCycleOrderModalProps> = ({
             className="text-xs text-slate-400 hover:text-slate-200 flex items-center gap-1.5 px-3 py-1.5 rounded-xl hover:bg-white/[0.06] transition-all cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" />
-            <span>คืนค่ามาตรฐาน</span>
+            <span>{tr('คืนค่ามาตรฐาน', 'Reset to Default', '기본값으로 복원')}</span>
           </button>
 
           <div className="flex items-center gap-2">
@@ -515,7 +555,7 @@ export const TvAutoCycleOrderModal: React.FC<TvAutoCycleOrderModalProps> = ({
               onClick={onClose}
               className="px-4 py-2 rounded-xl text-xs font-bold text-slate-300 hover:text-white hover:bg-white/[0.08] transition-all cursor-pointer"
             >
-              ยกเลิก
+              {tr('ยกเลิก', 'Cancel', '취소')}
             </button>
             <button
               type="button"
@@ -523,7 +563,7 @@ export const TvAutoCycleOrderModal: React.FC<TvAutoCycleOrderModalProps> = ({
               className="liquid-pill px-5 py-2 rounded-xl text-xs font-black bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 text-slate-950 shadow-[0_0_15px_rgba(245,158,11,0.4)] flex items-center gap-1.5 cursor-pointer active:scale-95 transition-all"
             >
               <Check className="w-4 h-4" />
-              <span>บันทึกและใช้งานทันที</span>
+              <span>{tr('บันทึกและใช้งานทันที', 'Save & Apply', '저장 및 즉시 적용')}</span>
             </button>
           </div>
         </div>

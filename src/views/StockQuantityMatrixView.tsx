@@ -60,6 +60,10 @@ export const StockQuantityMatrixView: React.FC<StockQuantityMatrixViewProps> = (
   onNavigateToMaster
 }) => {
   const { language } = useLanguage();
+  const isTH = language === 'TH';
+  const isKO = language === 'KO';
+  const tr = (th: string, en: string, ko: string) => (isTH ? th : isKO ? ko : en);
+
   const [lines, setLines] = useState<LineActiveConfiguration[]>([]);
   const [partMasters, setPartMasters] = useState<PartMaster[]>([]);
   const [monitoringData, setMonitoringData] = useState<Record<string, any>>({});
@@ -129,7 +133,7 @@ export const StockQuantityMatrixView: React.FC<StockQuantityMatrixViewProps> = (
 
   const handleSaveNewRowInline = () => {
     if (!newRowData.partName.trim()) {
-      setErrorMsg('กรุณากรอก Part Name');
+      setErrorMsg(tr('กรุณากรอก Part Name', 'Please enter Part Name', '부품명(Part Name)을 입력하세요'));
       setTimeout(() => setErrorMsg(null), 4000);
       return;
     }
@@ -139,7 +143,13 @@ export const StockQuantityMatrixView: React.FC<StockQuantityMatrixViewProps> = (
 
     const exists = partMasters.some(p => p.partCode.toUpperCase() === finalPartCode);
     if (exists) {
-      setErrorMsg(`รหัส Part Code "${finalPartCode}" มีอยู่ในระบบแล้ว กรุณาใช้รหัสอื่น`);
+      setErrorMsg(
+        tr(
+          `รหัส Part Code "${finalPartCode}" มีอยู่ในระบบแล้ว กรุณาใช้รหัสอื่น`,
+          `Part Code "${finalPartCode}" already exists. Please use a different code.`,
+          `부품 코드 "${finalPartCode}"가 이미 존재합니다. 다른 코드를 입력하세요.`
+        )
+      );
       setTimeout(() => setErrorMsg(null), 4000);
       return;
     }
@@ -192,10 +202,16 @@ export const StockQuantityMatrixView: React.FC<StockQuantityMatrixViewProps> = (
         }
       });
       loadData();
-      setSaveSuccessMsg(`เพิ่มชิ้นส่วน "${newPart.partName}" (${finalPartCode}) สำเร็จแล้ว`);
+      setSaveSuccessMsg(
+        tr(
+          `เพิ่มชิ้นส่วน "${newPart.partName}" (${finalPartCode}) สำเร็จแล้ว`,
+          `Added part "${newPart.partName}" (${finalPartCode}) successfully`,
+          `부품 "${newPart.partName}" (${finalPartCode}) 추가 완료`
+        )
+      );
       setTimeout(() => setSaveSuccessMsg(null), 4000);
     } catch (err: any) {
-      setErrorMsg(`เกิดข้อผิดพลาด: ${err.message}`);
+      setErrorMsg(tr(`เกิดข้อผิดพลาด: ${err.message}`, `Error: ${err.message}`, `오류 발생: ${err.message}`));
       setTimeout(() => setErrorMsg(null), 4000);
     }
   };
@@ -405,7 +421,15 @@ export const StockQuantityMatrixView: React.FC<StockQuantityMatrixViewProps> = (
   // Cancel Edit Mode
   const handleCancelEdit = () => {
     if (hasUnsavedChanges) {
-      if (!window.confirm('คุณมีการแก้ไขที่ยังไม่ได้บันทึก ต้องการยกเลิกใช่หรือไม่?')) {
+      if (
+        !window.confirm(
+          tr(
+            'คุณมีการแก้ไขที่ยังไม่ได้บันทึก ต้องการยกเลิกใช่หรือไม่?',
+            'You have unsaved changes. Discard them?',
+            '저장하지 않은 변경 사항이 있습니다. 취소하시겠습니까?'
+          )
+        )
+      ) {
         return;
       }
     }
@@ -467,7 +491,13 @@ export const StockQuantityMatrixView: React.FC<StockQuantityMatrixViewProps> = (
     setIsEditing(true);
     setHasUnsavedChanges(true);
     setShowBatchModal(false);
-    setSaveSuccessMsg(`ดำเนินการ Batch Update เสร็จสิ้น (${affectedCount} จุด) - กรุณากดบันทึกเพื่อยืนยัน`);
+    setSaveSuccessMsg(
+      tr(
+        `ดำเนินการ Batch Update เสร็จสิ้น (${affectedCount} จุด) - กรุณากดบันทึกเพื่อยืนยัน`,
+        `Batch Update applied (${affectedCount} cells) — Click Save to confirm`,
+        `일괄 업데이트 완료 (${affectedCount}개 항목) — 저장 버튼을 눌러 확정하세요`
+      )
+    );
   };
 
   // Save All Changes to Database
@@ -483,22 +513,30 @@ export const StockQuantityMatrixView: React.FC<StockQuantityMatrixViewProps> = (
         const name = pm ? pm.partName : pCode;
 
         if (minVal < 0 || maxVal < 0 || safetyVal < 0) {
-          setErrorMsg(language === 'TH' ? 'ค่าสต็อกต้องไม่ติดลบ' : 'Stock values cannot be negative');
+          setErrorMsg(
+            tr('ค่าสต็อกต้องไม่ติดลบ', 'Stock values cannot be negative', '재고 수량은 음수일 수 없습니다')
+          );
           setTimeout(() => setErrorMsg(null), 4000);
           return;
         }
         if (minVal > maxVal) {
-          setErrorMsg(language === 'TH' 
-            ? `พาร์ท ${name}: ค่าสต็อกขั้นต่ำ (Min: ${minVal}) ต้องไม่มากกว่าสต็อกสูงสุด (Max: ${maxVal})` 
-            : `Part ${name}: Min Stock (${minVal}) cannot be greater than Max Stock (${maxVal})`
+          setErrorMsg(
+            tr(
+              `พาร์ท ${name}: ค่าสต็อกขั้นต่ำ (Min: ${minVal}) ต้องไม่มากกว่าสต็อกสูงสุด (Max: ${maxVal})`,
+              `Part ${name}: Min Stock (${minVal}) cannot be greater than Max Stock (${maxVal})`,
+              `부품 ${name}: 최소 재고(Min: ${minVal})는 최대 재고(Max: ${maxVal})보다 클 수 없습니다`
+            )
           );
           setTimeout(() => setErrorMsg(null), 4000);
           return;
         }
         if (safetyVal > maxVal) {
-          setErrorMsg(language === 'TH' 
-            ? `พาร์ท ${name}: ค่าสต็อกเพื่อความปลอดภัย (Safety: ${safetyVal}) ต้องไม่มากกว่าสต็อกสูงสุด (Max: ${maxVal})` 
-            : `Part ${name}: Safety Stock (${safetyVal}) cannot be greater than Max Stock (${maxVal})`
+          setErrorMsg(
+            tr(
+              `พาร์ท ${name}: ค่าสต็อกเพื่อความปลอดภัย (Safety: ${safetyVal}) ต้องไม่มากกว่าสต็อกสูงสุด (Max: ${maxVal})`,
+              `Part ${name}: Safety Stock (${safetyVal}) cannot be greater than Max Stock (${maxVal})`,
+              `부품 ${name}: 안전 재고(Safety: ${safetyVal})는 최대 재고(Max: ${maxVal})보다 클 수 없습니다`
+            )
           );
           setTimeout(() => setErrorMsg(null), 4000);
           return;
@@ -607,11 +645,17 @@ export const StockQuantityMatrixView: React.FC<StockQuantityMatrixViewProps> = (
       setEditMaxValues({});
       setEditSafetyValues({});
       setEditNoteValues({});
-      setSaveSuccessMsg(`บันทึกจำนวนสต็อกและเกณฑ์ความปลอดภัย ${partMasters.length} รายการสำเร็จแล้ว`);
+      setSaveSuccessMsg(
+        tr(
+          `บันทึกจำนวนสต็อกและเกณฑ์ความปลอดภัย ${partMasters.length} รายการสำเร็จแล้ว`,
+          `Saved stock quantities and safety limits for ${partMasters.length} parts`,
+          `${partMasters.length}개 부품의 재고 수량 및 안전 재고 기준을 저장했습니다`
+        )
+      );
       setTimeout(() => setSaveSuccessMsg(null), 4000);
       loadData();
     } catch (err: any) {
-      setErrorMsg(`เกิดข้อผิดพลาดในการบันทึก: ${err.message}`);
+      setErrorMsg(tr(`เกิดข้อผิดพลาดในการบันทึก: ${err.message}`, `Save error: ${err.message}`, `저장 오류: ${err.message}`));
       setTimeout(() => setErrorMsg(null), 4000);
     }
   };
@@ -621,11 +665,17 @@ export const StockQuantityMatrixView: React.FC<StockQuantityMatrixViewProps> = (
     if (!deleteTargetPart) return;
     try {
       storageService.deletePartMaster(deleteTargetPart.partCode);
-      setSaveSuccessMsg(`ลบชิ้นส่วน ${deleteTargetPart.partName} (${deleteTargetPart.partCode}) เรียบร้อยแล้ว`);
+      setSaveSuccessMsg(
+        tr(
+          `ลบชิ้นส่วน ${deleteTargetPart.partName} (${deleteTargetPart.partCode}) เรียบร้อยแล้ว`,
+          `Deleted part ${deleteTargetPart.partName} (${deleteTargetPart.partCode})`,
+          `부품 ${deleteTargetPart.partName} (${deleteTargetPart.partCode}) 삭제 완료`
+        )
+      );
       setDeleteTargetPart(null);
       loadData();
     } catch (err: any) {
-      setErrorMsg(`ลบไม่สำเร็จ: ${err.message}`);
+      setErrorMsg(tr(`ลบไม่สำเร็จ: ${err.message}`, `Delete failed: ${err.message}`, `삭제 실패: ${err.message}`));
       setTimeout(() => setErrorMsg(null), 4000);
     }
   };
@@ -647,11 +697,11 @@ export const StockQuantityMatrixView: React.FC<StockQuantityMatrixViewProps> = (
       
       {/* Note Options Datalist */}
       <datalist id="note-options">
-        <option value="รอของเข้า (Waiting for PO)" />
-        <option value="ของมีปัญหา/รอเคลม (Claim/Quarantine)" />
-        <option value="ยืมจาก Line อื่น (Borrowed)" />
-        <option value="ปรับปรุงสต็อก (Stock Adjusted)" />
-        <option value="ส่งซ่อม (Sent for Repair)" />
+        <option value={tr('รอของเข้า (Waiting for PO)', 'Waiting for PO', '발주 대기 (Waiting for PO)')} />
+        <option value={tr('ของมีปัญหา/รอเคลม (Claim/Quarantine)', 'Claim / Quarantine', '불량/클레임 대기 (Claim/Quarantine)')} />
+        <option value={tr('ยืมจาก Line อื่น (Borrowed)', 'Borrowed from Other Line', '타 라인 대여 (Borrowed)')} />
+        <option value={tr('ปรับปรุงสต็อก (Stock Adjusted)', 'Stock Adjusted', '재고 조정 (Stock Adjusted)')} />
+        <option value={tr('ส่งซ่อม (Sent for Repair)', 'Sent for Repair', '수리 의뢰 (Sent for Repair)')} />
       </datalist>
 
       {/* Alert Banner for Success */}
@@ -709,10 +759,10 @@ export const StockQuantityMatrixView: React.FC<StockQuantityMatrixViewProps> = (
                 type="button"
                 onClick={() => setIsStageManagerOpen(true)}
                 className="px-2.5 py-1.5 bg-[#1a1a1a] hover:bg-[#252525] text-[#00FF00] border border-[#666666] text-xs font-bold rounded flex items-center gap-1 cursor-pointer transition-all whitespace-nowrap"
-                title="เปิดหน้าต่างจัดกลุ่มและจัดการ Stage"
+                title={tr('เปิดหน้าต่างจัดกลุ่มและจัดการ Stage', 'Open Stage Grouping & Management', '스테이지 그룹 관리 창 열기')}
               >
                 <Sliders className="w-3.5 h-3.5 text-[#00FF00]" />
-                <span>⚙️ {language === 'TH' ? 'จัดกลุ่ม Stage' : language === 'KO' ? '스테이지 그룹 관리' : 'Group Stages'}</span>
+                <span>⚙️ {tr('จัดกลุ่ม Stage', 'Group Stages', '스테이지 그룹 관리')}</span>
               </button>
             </div>
 
@@ -723,13 +773,7 @@ export const StockQuantityMatrixView: React.FC<StockQuantityMatrixViewProps> = (
                 type="text"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                placeholder={
-                  language === 'TH'
-                    ? 'ค้นหาชื่อชิ้นส่วน หรือ Stage...'
-                    : language === 'KO'
-                    ? '부품명 또는 스테이지 검색...'
-                    : 'Search Part Name or Stage...'
-                }
+                placeholder={tr('ค้นหาชื่อชิ้นส่วน หรือ Stage...', 'Search Part Name or Stage...', '부품명 또는 스테이지 검색...')}
                 className="w-full pl-8 pr-7 py-1.5 bg-[#1a1a1a] border border-[#666666] text-xs text-white placeholder-slate-500 font-mono focus:outline-none focus:border-[#00FF00]"
               />
               {searchTerm && (
@@ -756,13 +800,7 @@ export const StockQuantityMatrixView: React.FC<StockQuantityMatrixViewProps> = (
               }`}
             >
               <Plus className="w-4 h-4" />
-              <span>
-                {language === 'TH'
-                  ? '+ เพิ่มรายการใหม่ (Add Part Master)'
-                  : language === 'KO'
-                  ? '+ 새 부품 추가 (Add Part Master)'
-                  : '+ Add Part Master'}
-              </span>
+              <span>{tr('+ เพิ่มรายการใหม่ (Add Part Master)', '+ Add Part Master', '+ 새 부품 추가 (Add Part Master)')}</span>
             </button>
 
             {isEditing ? (
@@ -773,7 +811,7 @@ export const StockQuantityMatrixView: React.FC<StockQuantityMatrixViewProps> = (
                   className="px-3 py-1.5 bg-[#222222] hover:bg-[#333333] text-slate-300 text-xs font-bold border border-[#666666] flex items-center gap-1.5 transition-colors cursor-pointer"
                 >
                   <X className="w-3.5 h-3.5" />
-                  <span>ยกเลิก</span>
+                  <span>{tr('ยกเลิก', 'Cancel', '취소')}</span>
                 </button>
                 <button
                   type="button"
@@ -781,7 +819,13 @@ export const StockQuantityMatrixView: React.FC<StockQuantityMatrixViewProps> = (
                   className="px-4 py-1.5 bg-[#00FF00] hover:bg-[#00dd00] text-black font-black text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
                 >
                   <Save className="w-3.5 h-3.5" />
-                  <span>บันทึกการแก้ไข ({hasUnsavedChanges ? 'มีการเปลี่ยนแปลง' : 'พร้อมบันทึก'})</span>
+                  <span>
+                    {tr('บันทึกการแก้ไข', 'Save Changes', '변경 사항 저장')} (
+                    {hasUnsavedChanges
+                      ? tr('มีการเปลี่ยนแปลง', 'Unsaved Changes', '변경됨')
+                      : tr('พร้อมบันทึก', 'Ready', '저장 준비')}
+                    )
+                  </span>
                 </button>
               </>
             ) : (
@@ -792,7 +836,7 @@ export const StockQuantityMatrixView: React.FC<StockQuantityMatrixViewProps> = (
                   className="px-3 py-1.5 bg-[#1a1a1a] hover:bg-[#262626] text-slate-300 border border-[#666666] text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
                 >
                   <FileSpreadsheet className="w-3.5 h-3.5 text-[#00FF00]" />
-                  <span>Export Excel (.xlsx)</span>
+                  <span>{tr('ส่งออก Excel (.xlsx)', 'Export Excel (.xlsx)', 'Excel 내보내기 (.xlsx)')}</span>
                 </button>
                 <button
                   type="button"
@@ -800,7 +844,7 @@ export const StockQuantityMatrixView: React.FC<StockQuantityMatrixViewProps> = (
                   className="px-3.5 py-1.5 bg-[#1a1a1a] hover:bg-[#262626] text-[#00FF00] border border-[#00FF00] font-black text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
                 >
                   <Edit3 className="w-3.5 h-3.5" />
-                  <span>แก้ไขตัวเลขในตาราง (Edit Cells)</span>
+                  <span>{tr('แก้ไขตัวเลขในตาราง (Edit Cells)', 'Edit Table Quantities', '표 수량 편집 (Edit Cells)')}</span>
                 </button>
               </>
             )}
@@ -817,13 +861,13 @@ export const StockQuantityMatrixView: React.FC<StockQuantityMatrixViewProps> = (
           <div className="flex items-center gap-2">
             <Layers className="w-4 h-4 text-[#00FF00]" />
             <span className="text-xs font-bold text-white font-mono uppercase tracking-wider">
-              INSTALLED QUANTITY MATRIX ({matrixRows.length} รายการ)
+              STOCK QUANTITY MATRIX ({tr(`${matrixRows.length} รายการ`, `${matrixRows.length} items`, `${matrixRows.length}개`)})
             </span>
           </div>
           <div className="flex items-center gap-3 text-[11px] text-slate-400 font-mono">
             <span className="flex items-center gap-1">
               <span className="w-2 h-2 rounded-full bg-[#00FF00]"></span>
-              <span>หัวตารางล็อกคงที่ (Locked Sticky Header)</span>
+              <span>{tr('หัวตารางล็อกคงที่ (Locked Sticky Header)', 'Locked Sticky Header', '상단 헤더 고정됨 (Sticky Header)')}</span>
             </span>
           </div>
         </div>
@@ -930,13 +974,13 @@ export const StockQuantityMatrixView: React.FC<StockQuantityMatrixViewProps> = (
                 {/* Col: Safety Stock Level (Idea 6) */}
                 <th className="sticky top-[27px] z-20 py-1 px-1 w-20 text-center bg-[#3a4a58] text-cyan-300 font-bold border-b border-r border-[#666666]">
                   <div>Safety Stock</div>
-                  <div className="text-[8px] text-slate-300 font-normal">เกณฑ์สำรอง</div>
+                  <div className="text-[8px] text-slate-300 font-normal">{tr('เกณฑ์สำรอง', 'Min Target', '안전 재고')}</div>
                 </th>
 
                 {/* Col: Stock Status (Idea 6) */}
                 <th className="sticky top-[27px] z-20 py-1 px-1 w-24 text-center bg-[#3a4a58] text-cyan-300 font-bold border-b border-r border-[#666666]">
                   <div>Stock Status</div>
-                  <div className="text-[8px] text-slate-300 font-normal">สถานะสต็อก</div>
+                  <div className="text-[8px] text-slate-300 font-normal">{tr('สถานะสต็อก', 'Health Status', '재고 상태')}</div>
                 </th>
 
                 {/* Col: Notes */}
@@ -979,7 +1023,7 @@ export const StockQuantityMatrixView: React.FC<StockQuantityMatrixViewProps> = (
                   <td className="py-1 px-1 border-r border-[#444444]">
                     <input
                       type="text"
-                      placeholder="Part Name (e.g. Louver Punch)"
+                      placeholder={tr('ชื่อชิ้นส่วน (เช่น Louver Punch)', 'Part Name (e.g. Louver Punch)', '부품명 (예: Louver Punch)')}
                       value={newRowData.partName}
                       onChange={e => setNewRowData({ ...newRowData, partName: e.target.value })}
                       className="w-full bg-[#111111] text-white border border-[#00FF00] px-1.5 py-0.5 text-xs font-bold font-mono focus:outline-none"
@@ -1023,16 +1067,16 @@ export const StockQuantityMatrixView: React.FC<StockQuantityMatrixViewProps> = (
                         type="button"
                         onClick={handleSaveNewRowInline}
                         className="px-2 py-0.5 bg-[#00FF00] hover:bg-[#00dd00] text-black font-bold text-[11px] rounded flex items-center gap-0.5 cursor-pointer shadow-sm"
-                        title="บันทึกรายการใหม่"
+                        title={tr('บันทึกรายการใหม่', 'Save New Part', '새 부품 저장')}
                       >
                         <Check className="w-3.5 h-3.5" />
-                        <span>บันทึก</span>
+                        <span>{tr('บันทึก', 'Save', '저장')}</span>
                       </button>
                       <button
                         type="button"
                         onClick={() => setIsAddingInline(false)}
                         className="p-1 bg-[#222222] hover:bg-[#333333] text-rose-400 rounded border border-[#666666] cursor-pointer"
-                        title="ยกเลิก"
+                        title={tr('ยกเลิก', 'Cancel', '취소')}
                       >
                         <X className="w-3.5 h-3.5" />
                       </button>
@@ -1044,8 +1088,12 @@ export const StockQuantityMatrixView: React.FC<StockQuantityMatrixViewProps> = (
               {/* ======================================================== */}
               {filteredRows.length === 0 && !isAddingInline ? (
                 <tr>
-                  <td colSpan={12} className="py-8 text-center text-slate-500 bg-[#161616] border-b border-[#666666]">
-                    ไม่พบรายการชิ้นส่วนที่ตรงกับคำค้นหา "{searchTerm}"
+                  <td colSpan={15} className="py-8 text-center text-slate-500 bg-[#161616] border-b border-[#666666]">
+                    {tr(
+                      `ไม่พบรายการชิ้นส่วนที่ตรงกับคำค้นหา "${searchTerm}"`,
+                      `No parts matching "${searchTerm}"`,
+                      `"${searchTerm}"에 해당하는 부품을 찾을 수 없습니다`
+                    )}
                   </td>
                 </tr>
               ) : (
@@ -1178,21 +1226,41 @@ export const StockQuantityMatrixView: React.FC<StockQuantityMatrixViewProps> = (
 
                         // Calculate Alert Status
                         let statusColor = 'text-slate-500 bg-[#1a1a1a] border-[#555555]'; // None
-                        let alertTitle = `ต้องการติดตั้ง: ${installVal} ชิ้น`;
+                        let alertTitle = tr(
+                          `ต้องการติดตั้ง: ${installVal} ชิ้น`,
+                          `Required Install: ${installVal} EA`,
+                          `장착 필요 수량: ${installVal} EA`
+                        );
 
                         if (installVal > 0) {
                           if (qty === 0) {
                             statusColor = 'text-white bg-[#C40045] border-red-500 animate-pulse'; // Critical
-                            alertTitle = `วิกฤต! สต็อก 0 ชิ้น (ต้องการติดตั้ง: ${installVal} ชิ้น)`;
+                            alertTitle = tr(
+                              `วิกฤต! สต็อก 0 ชิ้น (ต้องการติดตั้ง: ${installVal} ชิ้น)`,
+                              `CRITICAL! Stock 0 EA (Required Install: ${installVal} EA)`,
+                              `위험! 재고 0 EA (장착 필요: ${installVal} EA)`
+                            );
                           } else if (qty < installVal) {
                             statusColor = 'text-black bg-[#FFCC00] border-yellow-500'; // Warning
-                            alertTitle = `แจ้งเตือน: สต็อกไม่พอเปลี่ยนยกชุด (มี: ${qty} / ต้องการ: ${installVal})`;
+                            alertTitle = tr(
+                              `แจ้งเตือน: สต็อกไม่พอเปลี่ยนยกชุด (มี: ${qty} / ต้องการ: ${installVal})`,
+                              `Warning: Stock below install qty (Have: ${qty} / Need: ${installVal})`,
+                              `경고: 전체 교체 재고 부족 (보유: ${qty} / 필요: ${installVal})`
+                            );
                           } else if (isHighRisk) {
                             statusColor = 'text-white bg-[#FF6600] border-[#FF9900] animate-pulse'; // Predictive Demand Risk
-                            alertTitle = `แจ้งเตือนล่วงหน้า! อะไหล่บน Line ${col.id} ถูกใช้งานไปแล้ว ${usagePct.toFixed(0)}% กำลังจะต้องเปลี่ยนเร็วๆ นี้`;
+                            alertTitle = tr(
+                              `แจ้งเตือนล่วงหน้า! อะไหล่บน Line ${col.id} ถูกใช้งานไปแล้ว ${usagePct.toFixed(0)}% กำลังจะต้องเปลี่ยนเร็วๆ นี้`,
+                              `Predictive Alert! Part on Line ${col.id} is at ${usagePct.toFixed(0)}% life and due for replacement soon`,
+                              `예지 경보! ${col.id} 라인 부품 수명 ${usagePct.toFixed(0)}% 도달 — 곧 교체가 필요합니다`
+                            );
                           } else {
                             statusColor = 'text-[#00FF00] bg-[#111111] border-[#00FF00]'; // Safe
-                            alertTitle = `ปลอดภัย: สต็อกมีเพียงพอ (มี: ${qty} / ต้องการ: ${installVal})`;
+                            alertTitle = tr(
+                              `ปลอดภัย: สต็อกมีเพียงพอ (มี: ${qty} / ต้องการ: ${installVal})`,
+                              `Safe: Sufficient stock (Have: ${qty} / Need: ${installVal})`,
+                              `안전: 재고 충분 (보유: ${qty} / 필요: ${installVal})`
+                            );
                           }
                         } else if (qty > 0) {
                            statusColor = 'text-[#00FF7F] bg-[#111111] border-[#00FF7F]'; // Has stock but no install
@@ -1268,7 +1336,7 @@ export const StockQuantityMatrixView: React.FC<StockQuantityMatrixViewProps> = (
                               setHasUnsavedChanges(true);
                             }}
                             className="w-14 py-0.5 text-center text-xs font-bold border border-cyan-500 bg-[#111111] text-cyan-300 focus:outline-none"
-                            title="กำหนดระดับ Safety Stock (ชิ้น)"
+                            title={tr('กำหนดระดับ Safety Stock (ชิ้น)', 'Set Safety Stock Threshold (EA)', '안전 재고 수준 설정 (EA)')}
                           />
                         ) : (
                           <span className="text-xs font-mono text-cyan-300 font-bold">
@@ -1286,7 +1354,14 @@ export const StockQuantityMatrixView: React.FC<StockQuantityMatrixViewProps> = (
                           }
                           if (row.total === 0 && totalInstalled > 0) {
                             return (
-                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-black bg-[#C40045] text-white animate-pulse" title={`สต็อกหมดเกลี้ยง! มีการติดตั้งใช้งาน ${totalInstalled} ชิ้น เสี่ยงไลน์หยุดผลิต`}>
+                              <span
+                                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-black bg-[#C40045] text-white animate-pulse"
+                                title={tr(
+                                  `สต็อกหมดเกลี้ยง! มีการติดตั้งใช้งาน ${totalInstalled} ชิ้น เสี่ยงไลน์หยุดผลิต`,
+                                  `Out of Stock! ${totalInstalled} EA installed on lines — risk of line stop`,
+                                  `재고 소진! ${totalInstalled} EA 가동 중 — 라인 정지 위험`
+                                )}
+                              >
                                 <AlertTriangle className="w-3 h-3" />
                                 OUT
                               </span>
@@ -1294,14 +1369,24 @@ export const StockQuantityMatrixView: React.FC<StockQuantityMatrixViewProps> = (
                           }
                           if (row.total < row.safetyStockQty) {
                             return (
-                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-black bg-[#FFCC00] text-black" title={`ต่ำกว่า Safety Stock (${row.total} / ${row.safetyStockQty} EA)`}>
+                              <span
+                                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-black bg-[#FFCC00] text-black"
+                                title={tr(
+                                  `ต่ำกว่า Safety Stock (${row.total} / ${row.safetyStockQty} EA)`,
+                                  `Below Safety Stock (${row.total} / ${row.safetyStockQty} EA)`,
+                                  `안전 재고 미달 (${row.total} / ${row.safetyStockQty} EA)`
+                                )}
+                              >
                                 <AlertTriangle className="w-3 h-3" />
                                 LOW
                               </span>
                             );
                           }
                           return (
-                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#00FF00]/20 text-[#00FF00] border border-[#00FF00]/40" title="สต็อกเพียงพอตามเกณฑ์ความปลอดภัย">
+                            <span
+                              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#00FF00]/20 text-[#00FF00] border border-[#00FF00]/40"
+                              title={tr('สต็อกเพียงพอตามเกณฑ์ความปลอดภัย', 'Sufficient stock above safety threshold', '안전 재고 기준 충족')}
+                            >
                               <CheckCircle2 className="w-3 h-3" />
                               OK
                             </span>
@@ -1322,7 +1407,7 @@ export const StockQuantityMatrixView: React.FC<StockQuantityMatrixViewProps> = (
                               }));
                             }}
                             className="w-full px-1.5 py-0.5 bg-[#111111] border border-[#555555] text-slate-200 text-xs focus:border-cyan-500 focus:outline-none"
-                            placeholder="ระบุหมายเหตุ..."
+                            placeholder={tr('ระบุหมายเหตุ...', 'Enter remark...', '비고 입력...')}
                             list="note-options"
                           />
                         ) : (
@@ -1339,7 +1424,7 @@ export const StockQuantityMatrixView: React.FC<StockQuantityMatrixViewProps> = (
                             type="button"
                             onClick={() => handleOpenEditModalForRow(row)}
                             className="p-1 bg-[#111111] hover:bg-[#333333] text-[#00FF00] border border-[#555555] hover:border-[#00FF00] transition-colors cursor-pointer"
-                            title="แก้ไขข้อมูลพาร์ท (Edit Part Details)"
+                            title={tr('แก้ไขข้อมูลพาร์ท (Edit Part Details)', 'Edit Part Details', '부품 상세 정보 편집')}
                           >
                             <Edit3 className="w-3.5 h-3.5" />
                           </button>
@@ -1353,7 +1438,7 @@ export const StockQuantityMatrixView: React.FC<StockQuantityMatrixViewProps> = (
                               total: row.total
                             })}
                             className="p-1 bg-[#111111] hover:bg-[#2b000a] text-slate-400 hover:text-[#C40045] border border-[#555555] hover:border-[#C40045] transition-colors cursor-pointer"
-                            title="ลบพาร์ทนี้ (Delete Part)"
+                            title={tr('ลบพาร์ทนี้ (Delete Part)', 'Delete Part', '이 부품 삭제')}
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -1370,7 +1455,7 @@ export const StockQuantityMatrixView: React.FC<StockQuantityMatrixViewProps> = (
             <tfoot>
               <tr className="bg-[#333344] text-white font-bold border-t-2 border-[#666666] text-xs select-none">
                 <td colSpan={3} className="py-1.5 px-2 text-right font-black uppercase tracking-wider text-slate-200 border-r border-[#555555]">
-                  TOTAL ACTIVE TOOLING PER LINE (EA):
+                  {tr('รวมสต็อกอะไหล่แต่ละสายการผลิต (EA):', 'TOTAL STOCK INVENTORY PER LINE (EA):', '라인별 총 예비 부품 재고 (EA):')}
                 </td>
                 {LINE_COLUMNS.map(col => (
                   <td key={col.id} className="py-1.5 px-2 text-center border-r border-[#555555] font-mono font-black text-[#00FF00] text-xs">
@@ -1380,8 +1465,8 @@ export const StockQuantityMatrixView: React.FC<StockQuantityMatrixViewProps> = (
                 <td className="py-1.5 px-2 text-center bg-[#282838] font-mono font-black text-[#FFCC00] text-xs border-r border-[#555555]">
                   {formatShots(grandTotalActiveTooling)}
                 </td>
-                <td className="py-1.5 px-2 text-center bg-[#282838] text-[10px] text-slate-400">
-                  {filteredRows.length} พาร์ท
+                <td colSpan={4} className="py-1.5 px-2 text-center bg-[#282838] text-[10px] text-slate-400">
+                  {tr(`${filteredRows.length} พาร์ท`, `${filteredRows.length} parts`, `${filteredRows.length}개`)}
                 </td>
               </tr>
             </tfoot>
@@ -1399,10 +1484,14 @@ export const StockQuantityMatrixView: React.FC<StockQuantityMatrixViewProps> = (
         isOpen={!!deleteTargetPart}
         onClose={() => setDeleteTargetPart(null)}
         onConfirm={handleConfirmDelete}
-        title="ยืนยันการลบชิ้นส่วน (Delete Part)"
+        title={tr('ยืนยันการลบชิ้นส่วน (Delete Part)', 'Confirm Part Deletion', '부품 삭제 확인')}
         itemName={deleteTargetPart ? `${deleteTargetPart.partName} (${deleteTargetPart.partCode})` : "" }
-        itemDetails={deleteTargetPart ? `Stage: ${deleteTargetPart.stage} | Total Installed: ${deleteTargetPart.total} EA` : "" }
-        warningText="การลบพาร์ทจากหน้านี้ จะเป็นการลบออกจากฐานข้อมูล Part Master ทั้งหมดอย่างถาวร"
+        itemDetails={deleteTargetPart ? `Stage: ${deleteTargetPart.stage} | Total Stock: ${deleteTargetPart.total} EA` : "" }
+        warningText={tr(
+          'การลบพาร์ทจากหน้านี้ จะเป็นการลบออกจากฐานข้อมูล Part Master ทั้งหมดอย่างถาวร',
+          'Deleting a part here permanently removes it from the entire Part Master database.',
+          '여기서 부품을 삭제하면 Part Master 데이터베이스에서 영구적으로 삭제됩니다.'
+        )}
       />
 
       {/* Stage Grouping Management Modal */}

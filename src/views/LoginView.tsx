@@ -36,7 +36,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
           <Shield className="w-7 h-7 text-cyan-400" />
         </div>
         <h2 className="text-xl font-black uppercase tracking-wider font-mono text-white">
-          {language === 'TH' ? 'เข้าสู่ระบบ / สลับผู้ใช้งาน' : 'USER LOGIN & ACCESS SWITCH'}
+          {language === 'TH' ? 'เข้าสู่ระบบ / สลับผู้ใช้งาน' : language === 'KO' ? '사용자 로그인 / 계정 전환' : 'USER LOGIN & ACCESS SWITCH'}
         </h2>
         <p className="text-xs text-slate-400 mt-1 font-mono">
           FIN DIE TOOLING & LIFETIME SHOT MONITORING SYSTEM
@@ -45,7 +45,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
 
       <div className="space-y-4 mb-6">
         <label className="block text-xs font-bold text-slate-300 font-mono uppercase">
-          {language === 'TH' ? 'เลือกบัญชีผู้ใช้งาน (Select Profile)' : 'Select User Profile'}
+          {language === 'TH' ? 'เลือกบัญชีผู้ใช้งาน (Select Profile)' : language === 'KO' ? '사용자 프로필 선택' : 'Select User Profile'}
         </label>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           {users.map(u => {
@@ -94,7 +94,13 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
           className="w-full py-3 bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-slate-950 font-mono font-bold text-sm rounded-lg flex items-center justify-center gap-2 shadow-lg cursor-pointer transition-all"
         >
           <LogIn className="w-4 h-4" />
-          <span>{language === 'TH' ? `เข้าสู่ระบบในชื่อ ${selectedUser.name}` : `Continue as ${selectedUser.name}`}</span>
+          <span>
+            {language === 'TH'
+              ? `เข้าสู่ระบบในชื่อ ${selectedUser.name}`
+              : language === 'KO'
+              ? `${selectedUser.name}(으)로 계속하기`
+              : `Continue as ${selectedUser.name}`}
+          </span>
         </button>
       </form>
     </div>

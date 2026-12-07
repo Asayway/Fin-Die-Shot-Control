@@ -19,6 +19,7 @@ import { storageService } from '../../services/storageService';
 import { PartMaster } from '../../types';
 import { DEFAULT_STAGE_GROUPS, deriveLogicalStage, sortStagesInOrder } from '../../utils/stageUtils';
 import { DeleteConfirmationModal } from './DeleteConfirmationModal';
+import { useLanguage } from '../../i18n';
 
 interface StageManagementModalProps {
   isOpen: boolean;
@@ -31,6 +32,11 @@ export const StageManagementModal: React.FC<StageManagementModalProps> = ({
   onClose,
   onSave
 }) => {
+  const { language } = useLanguage();
+  const isTH = language === 'TH';
+  const isKO = language === 'KO';
+  const tr = (th: string, en: string, ko: string) => (isTH ? th : isKO ? ko : en);
+
   const [activeTab, setActiveTab] = useState<'ASSIGN' | 'MANAGE'>('ASSIGN');
   const [partMasters, setPartMasters] = useState<PartMaster[]>([]);
   const [partSearch, setPartSearch] = useState('');
@@ -129,9 +135,17 @@ export const StageManagementModal: React.FC<StageManagementModalProps> = ({
     if (onSave) onSave();
     
     if (results.added === 0 && results.fixed === 0) {
-      showToast('🛡️ ฐานข้อมูลปกติ: ไม่พบ Stage ที่ขาดหายหรือความสัมพันธ์ที่เสียหาย');
+      showToast(tr(
+        '🛡️ ฐานข้อมูลปกติ: ไม่พบ Stage ที่ขาดหายหรือความสัมพันธ์ที่เสียหาย',
+        '🛡️ Database Healthy: No missing Stages or broken links found.',
+        '🛡️ 데이터베이스 정상: 누락된 Stage 또는 손상된 연결이 없습니다.'
+      ));
     } else {
-      showToast(`⚙️ ซิงค์สำเร็จ: เพิ่ม ${results.added} Stage และแก้ไข ${results.fixed} รายการ`);
+      showToast(tr(
+        `⚙️ ซิงค์สำเร็จ: เพิ่ม ${results.added} Stage และแก้ไข ${results.fixed} รายการ`,
+        `⚙️ Sync Complete: Added ${results.added} Stage(s) and fixed ${results.fixed} item(s).`,
+        `⚙️ 동기화 완료: ${results.added}개 Stage 추가 및 ${results.fixed}개 항목 복구됨.`
+      ));
     }
   };
 
@@ -144,7 +158,11 @@ export const StageManagementModal: React.FC<StageManagementModalProps> = ({
     if (!trimmed) return;
 
     if (managedStageGroups.some(g => g.toLowerCase() === trimmed.toLowerCase())) {
-      showToast('⚠️ ชื่อ Stage นี้มีอยู่อยู่แล้วในระบบ');
+      showToast(tr(
+        '⚠️ ชื่อ Stage นี้มีอยู่แล้วในระบบ',
+        '⚠️ This Stage name already exists in the system.',
+        '⚠️ 이 Stage 이름이 이미 시스템에 존재합니다.'
+      ));
       return;
     }
 
@@ -154,7 +172,11 @@ export const StageManagementModal: React.FC<StageManagementModalProps> = ({
     setNewStageInput('');
     loadData();
     if (onSave) onSave();
-    showToast(`✅ เพิ่ม Stage ใหม่ "${trimmed}" เรียบร้อย`);
+    showToast(tr(
+      `✅ เพิ่ม Stage ใหม่ "${trimmed}" เรียบร้อย`,
+      `✅ Added new Stage "${trimmed}" successfully.`,
+      `✅ 새 Stage "${trimmed}" 추가 완료.`
+    ));
   };
 
   // Handler: Start Editing Stage
@@ -175,7 +197,11 @@ export const StageManagementModal: React.FC<StageManagementModalProps> = ({
     setEditingStage(null);
     setEditStageInput('');
     setMergeTarget(null);
-    showToast(`✅ เปลี่ยนชื่อ Stage เป็น "${newName}" สำเร็จ`);
+    showToast(tr(
+      `✅ เปลี่ยนชื่อ Stage เป็น "${newName}" สำเร็จ`,
+      `✅ Renamed Stage to "${newName}" successfully.`,
+      `✅ Stage 이름을 "${newName}"(으)로 변경 완료.`
+    ));
   };
 
   // Handler: Save Edited Stage
@@ -215,7 +241,11 @@ export const StageManagementModal: React.FC<StageManagementModalProps> = ({
     loadData();
     if (onSave) onSave();
     setStageToDelete(null);
-    showToast(`🗑️ ลบ Stage "${stageName}" เรียบร้อย`);
+    showToast(tr(
+      `🗑️ ลบ Stage "${stageName}" เรียบร้อย`,
+      `🗑️ Deleted Stage "${stageName}" successfully.`,
+      `🗑️ Stage "${stageName}" 삭제 완료.`
+    ));
   };
 
   // Handler: Reassign Single Part Stage
@@ -227,7 +257,11 @@ export const StageManagementModal: React.FC<StageManagementModalProps> = ({
       storageService.savePartMaster(list[idx]);
       loadData();
       if (onSave) onSave();
-      showToast(`✅ ย้าย "${partName}" ไปยัง "${newStage}" สำเร็จ`);
+      showToast(tr(
+        `✅ ย้าย "${partName}" ไปยัง "${newStage}" สำเร็จ`,
+        `✅ Moved "${partName}" to "${newStage}" successfully.`,
+        `✅ "${partName}"을(를) "${newStage}"(으)로 이동 완료.`
+      ));
     }
   };
 
@@ -260,10 +294,10 @@ export const StageManagementModal: React.FC<StageManagementModalProps> = ({
             </div>
             <div>
               <h2 className="text-base font-black text-white flex items-center gap-2">
-                <span>⚙️ จัดกลุ่มและจัดการ Stage (Stage Grouping Management)</span>
+                <span>{tr('⚙️ จัดกลุ่มและจัดการ Stage (Stage Grouping Management)', '⚙️ Stage Grouping Management', '⚙️ Stage 그룹 및 공정 관리')}</span>
               </h2>
               <p className="text-xs text-slate-400">
-                กำหนด/แก้ไข Stage ให้กับชิ้นส่วนแม่พิมพ์แต่ละรายการ
+                {tr('กำหนด/แก้ไข Stage ให้กับชิ้นส่วนแม่พิมพ์แต่ละรายการ', 'Assign or edit Stage groups for each die tooling part.', '각 금형 부품에 대한 Stage 그룹을 지정하거나 수정합니다.')}
               </p>
             </div>
           </div>
@@ -297,7 +331,7 @@ export const StageManagementModal: React.FC<StageManagementModalProps> = ({
             }`}
           >
             <LayoutList className="w-4 h-4" />
-            <span>กำหนดพาร์ทลงสเตจ (Assign Parts)</span>
+            <span>{tr('กำหนดพาร์ทลงสเตจ (Assign Parts)', 'Assign Parts to Stage', '부품 Stage 할당 (Assign Parts)')}</span>
           </button>
           <button
             onClick={() => setActiveTab('MANAGE')}
@@ -308,7 +342,7 @@ export const StageManagementModal: React.FC<StageManagementModalProps> = ({
             }`}
           >
             <Settings2 className="w-4 h-4" />
-            <span>จัดการรายชื่อสเตจ (Manage Stages)</span>
+            <span>{tr('จัดการรายชื่อสเตจ (Manage Stages)', 'Manage Stage Groups', 'Stage 목록 관리 (Manage Stages)')}</span>
           </button>
         </div>
 
@@ -321,7 +355,7 @@ export const StageManagementModal: React.FC<StageManagementModalProps> = ({
                   <FolderPlus className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
-                    placeholder="พิมพ์ชื่อ Stage ใหม่... (e.g. Special Punch)"
+                    placeholder={tr('พิมพ์ชื่อ Stage ใหม่... (e.g. Special Punch)', 'Enter new Stage name... (e.g. Special Punch)', '새 Stage 이름 입력... (예: Special Punch)')}
                     value={newStageInput}
                     onChange={e => setNewStageInput(e.target.value)}
                     className="w-full bg-[#111827] border border-slate-700 pl-9 pr-3 py-1.5 text-xs text-white rounded-xl placeholder:text-slate-500 focus:outline-none focus:border-[#00FF00]"
@@ -332,7 +366,7 @@ export const StageManagementModal: React.FC<StageManagementModalProps> = ({
                   className="px-3 py-1.5 bg-[#00FF00] hover:bg-emerald-400 text-black font-black text-xs rounded-xl flex items-center gap-1.5 transition-all cursor-pointer shadow-sm whitespace-nowrap"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  <span>เพิ่ม Stage</span>
+                  <span>{tr('เพิ่ม Stage', 'Add Stage', 'Stage 추가')}</span>
                 </button>
               </form>
 
@@ -346,7 +380,7 @@ export const StageManagementModal: React.FC<StageManagementModalProps> = ({
                   <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
-                    placeholder="ค้นหาชื่อพาร์ท หรือสเตจ..."
+                    placeholder={tr('ค้นหาชื่อพาร์ท หรือสเตจ...', 'Search part name or stage...', '부품명 또는 Stage 검색...')}
                     value={partSearch}
                     onChange={e => setPartSearch(e.target.value)}
                     className="w-full bg-[#111827] border border-slate-700 pl-9 pr-3 py-1.5 text-xs text-slate-200 rounded-xl focus:outline-none focus:border-[#00FF00]"
@@ -357,13 +391,13 @@ export const StageManagementModal: React.FC<StageManagementModalProps> = ({
               <div className="flex items-center gap-3">
                 <div className="flex items-center gap-1.5 text-xs font-mono">
                   <Filter className="w-3.5 h-3.5 text-[#00FF00]" />
-                  <span className="text-slate-400 font-bold">กรองตาม Stage:</span>
+                  <span className="text-slate-400 font-bold">{tr('กรองตาม Stage:', 'Filter by Stage:', 'Stage 필터:')}</span>
                   <select
                     value={stageFilter}
                     onChange={e => setStageFilter(e.target.value)}
                     className="bg-[#111827] text-[#00FF00] border border-slate-700 px-2 py-1 text-xs font-bold rounded-lg focus:outline-none focus:border-[#00FF00] cursor-pointer"
                   >
-                    <option value="ALL">ทุกสเตจ (All Stages)</option>
+                    <option value="ALL">{tr('ทุกสเตจ (All Stages)', 'All Stages', '전체 Stage (All Stages)')}</option>
                     {allStageGroups.map(stg => (
                       <option key={stg} value={stg} className="bg-[#111827] text-white">
                         {stg}
@@ -373,7 +407,7 @@ export const StageManagementModal: React.FC<StageManagementModalProps> = ({
                 </div>
 
                 <div className="text-xs text-slate-400 font-mono">
-                  แสดง <strong className="text-[#00FF00]">{filteredParts.length}</strong> จาก {partMasters.length} รายการ
+                  {tr('แสดง', 'Showing', '표시')} <strong className="text-[#00FF00]">{filteredParts.length}</strong> {tr('จาก', 'of', '/')} {partMasters.length} {tr('รายการ', 'items', '건')}
                 </div>
               </div>
             </div>
@@ -384,15 +418,15 @@ export const StageManagementModal: React.FC<StageManagementModalProps> = ({
                 <thead>
                   <tr className="bg-[#1a2536] text-slate-300 border-b border-slate-700">
                     <th className="p-3 w-16 text-center font-bold">No</th>
-                    <th className="p-3 font-bold text-white">ชื่อชิ้นส่วนแม่พิมพ์ (Part Name)</th>
-                    <th className="p-3 w-80 font-bold text-[#00FF00]">Stage สเตจที่สังกัด</th>
+                    <th className="p-3 font-bold text-white">{tr('ชื่อชิ้นส่วนแม่พิมพ์ (Part Name)', 'Part Name', '부품명 (Part Name)')}</th>
+                    <th className="p-3 w-80 font-bold text-[#00FF00]">{tr('Stage สเตจที่สังกัด', 'Assigned Stage', '소속 Stage')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/80">
                   {filteredParts.length === 0 ? (
                     <tr>
                       <td colSpan={3} className="p-8 text-center text-slate-500 font-sans">
-                        ไม่พบรายการชิ้นส่วนตรงกับคำค้นหา
+                        {tr('ไม่พบรายการชิ้นส่วนตรงกับคำค้นหา', 'No parts matched your search.', '검색 조건과 일치하는 부품이 없습니다.')}
                       </td>
                     </tr>
                   ) : (
@@ -444,12 +478,12 @@ export const StageManagementModal: React.FC<StageManagementModalProps> = ({
           <div className="flex-1 min-h-0 flex flex-col bg-[#0c121e]">
             <div className="p-4 bg-[#172131] border-b border-slate-800 flex-none">
               <div className="flex items-center justify-between mb-3">
-                <h3 className="text-sm font-bold text-white">เพิ่ม Stage ใหม่</h3>
+                <h3 className="text-sm font-bold text-white">{tr('เพิ่ม Stage ใหม่', 'Add New Stage', '새 Stage 추가')}</h3>
                 <button
                   type="button"
                   onClick={handleRunSyncCheck}
                   className="px-3 py-1 bg-[#1a2536] hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700 text-[10px] font-bold rounded-lg flex items-center gap-1.5 transition-all cursor-pointer shadow-sm group"
-                  title="ตรวจสอบความถูกต้องของชื่อ Stage ทั้งระบบและซ่อมแซมความสัมพันธ์ที่เสียหาย"
+                  title={tr('ตรวจสอบความถูกต้องของชื่อ Stage ทั้งระบบและซ่อมแซมความสัมพันธ์ที่เสียหาย', 'Verify Stage names system-wide and repair broken part assignments', '시스템 전체 Stage 이름을 확인하고 손상된 매핑을 복구합니다')}
                 >
                   <Database className="w-3.5 h-3.5 text-[#00FF00] group-hover:scale-110 transition-transform" />
                   <span>SYNCHRONIZATION CHECK</span>
@@ -460,7 +494,7 @@ export const StageManagementModal: React.FC<StageManagementModalProps> = ({
                   <FolderPlus className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
-                    placeholder="พิมพ์ชื่อ Stage ใหม่... (e.g. Stage 11: Special Punch)"
+                    placeholder={tr('พิมพ์ชื่อ Stage ใหม่... (e.g. Stage 11: Special Punch)', 'Enter new Stage name... (e.g. Stage 11: Special Punch)', '새 Stage 이름 입력... (예: Stage 11: Special Punch)')}
                     value={newStageInput}
                     onChange={e => setNewStageInput(e.target.value)}
                     className="w-full bg-[#111827] border border-slate-700 pl-9 pr-3 py-2 text-xs text-white rounded-xl placeholder:text-slate-500 font-mono focus:outline-none focus:border-[#00FF00]"
@@ -471,7 +505,7 @@ export const StageManagementModal: React.FC<StageManagementModalProps> = ({
                   className="px-4 py-2 bg-[#00FF00] hover:bg-emerald-400 text-black font-black text-xs rounded-xl flex items-center gap-1.5 transition-all cursor-pointer shadow-sm"
                 >
                   <Plus className="w-4 h-4" />
-                  <span>เพิ่ม</span>
+                  <span>{tr('เพิ่ม', 'Add', '추가')}</span>
                 </button>
               </form>
             </div>
@@ -479,7 +513,7 @@ export const StageManagementModal: React.FC<StageManagementModalProps> = ({
             <div className="flex-1 min-h-0 p-4 flex flex-col">
               <div className="bg-[#172131] rounded-xl border border-slate-800 flex-1 flex flex-col min-h-0 overflow-hidden">
                 <div className="p-3 border-b border-slate-800 bg-[#1a2536] flex-none">
-                  <h3 className="text-sm font-bold text-white">รายชื่อ Stage ทั้งหมด</h3>
+                  <h3 className="text-sm font-bold text-white">{tr('รายชื่อ Stage ทั้งหมด', 'All Stage Groups', '전체 Stage 목록')}</h3>
                 </div>
                 <ul className="divide-y divide-slate-800/80 flex-1 min-h-0 overflow-y-auto custom-scrollbar p-1 pb-8">
                   {managedStageGroups.map((stg, idx) => (
@@ -494,7 +528,7 @@ export const StageManagementModal: React.FC<StageManagementModalProps> = ({
                               onChange={e => setEditStageInput(e.target.value)}
                               className="bg-[#111827] border border-[#00FF00] text-[#00FF00] px-3 py-1.5 text-sm font-bold rounded-lg focus:outline-none w-full shadow-inner"
                               autoFocus
-                              placeholder="ระบุชื่อ Stage..."
+                              placeholder={tr('ระบุชื่อ Stage...', 'Enter Stage name...', 'Stage 이름 입력...')}
                               onKeyDown={e => {
                                 if (e.key === 'Enter') saveEditedStage(stg);
                                 if (e.key === 'Escape') cancelEditingStage();
@@ -524,19 +558,19 @@ export const StageManagementModal: React.FC<StageManagementModalProps> = ({
                               type="button"
                               onClick={() => saveEditedStage(stg)}
                               className="px-2.5 py-1 text-black bg-[#00FF00] hover:bg-[#00FF00]/80 rounded-lg transition-colors font-bold text-xs flex items-center gap-1 cursor-pointer shadow"
-                              title="บันทึก (Enter)"
+                              title={tr('บันทึก (Enter)', 'Save (Enter)', '저장 (Enter)')}
                             >
                               <Check className="w-3.5 h-3.5" />
-                              <span>บันทึก</span>
+                              <span>{tr('บันทึก', 'Save', '저장')}</span>
                             </button>
                             <button
                               type="button"
                               onClick={cancelEditingStage}
                               className="px-2.5 py-1 text-slate-300 bg-slate-800 hover:bg-slate-700 rounded-lg transition-colors font-bold text-xs flex items-center gap-1 cursor-pointer"
-                              title="ยกเลิก (Esc)"
+                              title={tr('ยกเลิก (Esc)', 'Cancel (Esc)', '취소 (Esc)')}
                             >
                               <X className="w-3.5 h-3.5" />
-                              <span>ยกเลิก</span>
+                              <span>{tr('ยกเลิก', 'Cancel', '취소')}</span>
                             </button>
                           </>
                         ) : (
@@ -545,7 +579,7 @@ export const StageManagementModal: React.FC<StageManagementModalProps> = ({
                               type="button"
                               onClick={() => startEditingStage(stg)}
                               className="p-1.5 text-slate-400 hover:text-white hover:bg-slate-700 rounded-lg transition-colors cursor-pointer"
-                              title="แก้ไขชื่อ Stage"
+                              title={tr('แก้ไขชื่อ Stage', 'Edit Stage Name', 'Stage 이름 수정')}
                             >
                               <Edit2 className="w-4 h-4" />
                             </button>
@@ -553,7 +587,7 @@ export const StageManagementModal: React.FC<StageManagementModalProps> = ({
                               type="button"
                               onClick={() => handleDeleteStage(stg)}
                               className="p-1.5 text-red-400 hover:text-red-300 hover:bg-red-400/10 rounded-lg transition-colors cursor-pointer"
-                              title="ลบ Stage"
+                              title={tr('ลบ Stage', 'Delete Stage', 'Stage 삭제')}
                             >
                               <Trash2 className="w-4 h-4" />
                             </button>
@@ -571,13 +605,13 @@ export const StageManagementModal: React.FC<StageManagementModalProps> = ({
         {/* Modal Footer */}
         <div className="p-3.5 bg-[#1f2937] border-t border-slate-700 flex items-center justify-between">
           <div className="text-xs text-slate-400">
-            จำนวน Stage ทั้งหมด: <strong className="text-[#00FF00]">{managedStageGroups.length}</strong> กลุ่ม | ชิ้นส่วนทั้งหมด: <strong className="text-white">{partMasters.length}</strong> รายการ
+            {tr('จำนวน Stage ทั้งหมด:', 'Total Stages:', '전체 Stage 수:')} <strong className="text-[#00FF00]">{managedStageGroups.length}</strong> {tr('กลุ่ม', 'groups', '개')} | {tr('ชิ้นส่วนทั้งหมด:', 'Total Parts:', '전체 부품:')} <strong className="text-white">{partMasters.length}</strong> {tr('รายการ', 'items', '개')}
           </div>
           <button
             onClick={onClose}
             className="px-6 py-2 bg-[#00FF00] hover:bg-emerald-400 text-black font-black text-xs rounded-xl shadow-md transition-all cursor-pointer"
           >
-            เสร็จสิ้น (Done)
+            {tr('เสร็จสิ้น (Done)', 'Done', '완료 (Done)')}
           </button>
         </div>
 
@@ -590,12 +624,12 @@ export const StageManagementModal: React.FC<StageManagementModalProps> = ({
               handleConfirmDeleteStage(stageToDelete);
             }
           }}
-          title="ยืนยันการลบ Stage (Delete Stage Group)"
+          title={tr('ยืนยันการลบ Stage (Delete Stage Group)', 'Confirm Stage Deletion', 'Stage 삭제 확인')}
           itemName={stageToDelete ? `Stage: ${stageToDelete}` : ''}
-          itemDetails="ชิ้นส่วนและสเปกแม่พิมพ์ที่อยู่ในกลุ่มนี้จะถูกปรับย้ายไปยังสเตจเริ่มต้นอัตโนมัติ"
-          warningText="การลบสเตจนี้จะมีผลต่อการแสดงผลของ Layout, Matrix และ Part Master ทั้งหมดทันที"
-          confirmButtonText="ยืนยันการลบ Stage"
-          cancelButtonText="ยกเลิก"
+          itemDetails={tr('ชิ้นส่วนและสเปกแม่พิมพ์ที่อยู่ในกลุ่มนี้จะถูกปรับย้ายไปยังสเตจเริ่มต้นอัตโนมัติ', 'Parts and specs in this group will automatically be reassigned to the default stage.', '이 그룹의 부품 및 사양은 자동으로 기본 Stage로 이동됩니다.')}
+          warningText={tr('การลบสเตจนี้จะมีผลต่อการแสดงผลของ Layout, Matrix และ Part Master ทั้งหมดทันที', 'Deleting this stage will immediately affect the Layout, Matrix, and Part Master views.', '이 Stage를 삭제하면 Layout, Matrix 및 부품 마스터 화면에 즉시 반영됩니다.')}
+          confirmButtonText={tr('ยืนยันการลบ Stage', 'Confirm Delete Stage', 'Stage 삭제 확인')}
+          cancelButtonText={tr('ยกเลิก', 'Cancel', '취소')}
         />
 
         {/* Merge Confirmation Modal (Replaces window.confirm) */}
@@ -608,7 +642,7 @@ export const StageManagementModal: React.FC<StageManagementModalProps> = ({
                     <Layers className="w-5 h-5" />
                   </div>
                   <div>
-                    <h3 className="text-base font-bold text-white font-thai">ยืนยันการรวม Stage (Merge Stages)</h3>
+                    <h3 className="text-base font-bold text-white font-thai">{tr('ยืนยันการรวม Stage (Merge Stages)', 'Confirm Stage Merge', 'Stage 병합 확인 (Merge Stages)')}</h3>
                     <p className="text-[11px] text-blue-300 font-thai">Duplicate Stage Detected</p>
                   </div>
                 </div>
@@ -621,10 +655,14 @@ export const StageManagementModal: React.FC<StageManagementModalProps> = ({
               </div>
               <div className="p-5 space-y-4">
                 <p className="text-sm text-slate-300 font-thai leading-relaxed">
-                  ชื่อ Stage <strong className="text-[#00FF00]">"{mergeTarget.newName}"</strong> มีอยู่ในระบบอยู่แล้ว
+                  {tr('ชื่อ Stage', 'Stage name', 'Stage 이름')} <strong className="text-[#00FF00]">"{mergeTarget.newName}"</strong> {tr('มีอยู่ในระบบอยู่แล้ว', 'already exists in the system.', '이(가) 이미 시스템에 존재합니다.')}
                 </p>
                 <div className="p-3 bg-[#172131] border border-slate-700 rounded-lg text-xs text-slate-300">
-                  คุณต้องการรวม (Merge) รายการพาร์ททั้งหมดจากสเตจ <span className="text-rose-400 font-bold font-mono">"{mergeTarget.oldName}"</span> เข้ากับสเตจ <span className="text-[#00FF00] font-bold font-mono">"{mergeTarget.newName}"</span> ใช่หรือไม่?
+                  {tr(
+                    <>คุณต้องการรวม (Merge) รายการพาร์ททั้งหมดจากสเตจ <span className="text-rose-400 font-bold font-mono">"{mergeTarget.oldName}"</span> เข้ากับสเตจ <span className="text-[#00FF00] font-bold font-mono">"{mergeTarget.newName}"</span> ใช่หรือไม่?</>,
+                    <>Do you want to merge all parts from stage <span className="text-rose-400 font-bold font-mono">"{mergeTarget.oldName}"</span> into stage <span className="text-[#00FF00] font-bold font-mono">"{mergeTarget.newName}"</span>?</>,
+                    <>Stage <span className="text-rose-400 font-bold font-mono">"{mergeTarget.oldName}"</span>의 모든 부품을 <span className="text-[#00FF00] font-bold font-mono">"{mergeTarget.newName}"</span> Stage로 병합하시겠습니까?</>
+                  )}
                 </div>
                 <div className="flex items-center justify-end gap-3 pt-2">
                   <button
@@ -632,7 +670,7 @@ export const StageManagementModal: React.FC<StageManagementModalProps> = ({
                     onClick={() => setMergeTarget(null)}
                     className="px-4 py-2 rounded-lg text-xs font-bold text-slate-300 bg-slate-800 hover:bg-slate-700 transition-colors cursor-pointer"
                   >
-                    ยกเลิก
+                    {tr('ยกเลิก', 'Cancel', '취소')}
                   </button>
                   <button
                     type="button"
@@ -641,7 +679,7 @@ export const StageManagementModal: React.FC<StageManagementModalProps> = ({
                     }}
                     className="px-4 py-2 rounded-lg text-xs font-bold text-black bg-[#00FF00] hover:bg-[#00FF00]/80 transition-colors cursor-pointer"
                   >
-                    ยืนยันรวม Stage
+                    {tr('ยืนยันรวม Stage', 'Confirm Merge', '병합 확인')}
                   </button>
                 </div>
               </div>

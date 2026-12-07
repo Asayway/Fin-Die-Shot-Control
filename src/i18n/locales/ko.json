@@ -14,6 +14,9 @@
     "partReplacement": "부품 교체 및 2D 도면",
     "regrindingHub": "연마 관리 시스템",
     "dieAndPartMaster": "금형 및 부품 마스터",
+    "manual": "사용 안내",
+    "operatorGuide": "사용자 매뉴얼",
+    "plcConfig": "PLC 데이터 게이트웨이",
     "systemSettings": "시스템 설정"
   },
   "tv": {

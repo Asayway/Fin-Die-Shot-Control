@@ -14,6 +14,9 @@
     "partReplacement": "Part Replacement",
     "regrindingHub": "Regrinding Hub",
     "dieAndPartMaster": "Die & Part Master",
+    "manual": "MANUAL & HELP",
+    "operatorGuide": "Operator Guide",
+    "plcConfig": "PLC & Data Gateway",
     "systemSettings": "System Settings"
   },
   "tv": {

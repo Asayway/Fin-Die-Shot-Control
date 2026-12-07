@@ -22,8 +22,14 @@ import {
   TvAutoCycleOrderModal, 
   getSavedAutoCycleConfig 
 } from '../components/tv/TvAutoCycleOrderModal';
+import { useLanguage } from '../i18n';
 
 export const TvDisplayConfigView: React.FC = () => {
+  const { language } = useLanguage();
+  const isTH = language === 'TH';
+  const isKO = language === 'KO';
+  const tr = (th: string, en: string, ko: string) => (isTH ? th : isKO ? ko : en);
+
   const [selectedLineId, setSelectedLineId] = useState<ProductionLineId>('E1');
   const [partMasters, setPartMasters] = useState<PartMaster[]>([]);
   const [lineConfigs, setLineConfigs] = useState<any[]>([]);
@@ -32,6 +38,7 @@ export const TvDisplayConfigView: React.FC = () => {
   // Local active selections for current line
   const [selectedParts, setSelectedParts] = useState<string[]>([]);
   const [saveSuccessMsg, setSaveSuccessMsg] = useState<string | null>(null);
+  const [saveErrorMsg, setSaveErrorMsg] = useState<string | null>(null);
   const [isCycleModalOpen, setIsCycleModalOpen] = useState(false);
   const [cycleConfig, setCycleConfig] = useState<TvAutoCycleConfig>(getSavedAutoCycleConfig);
 
@@ -208,10 +215,24 @@ export const TvDisplayConfigView: React.FC = () => {
         `ตั้งค่ารายการแสดงผล TV ของไลน์ ${selectedLineId} สำเร็จแล้ว (เลือกแล้ว ${selectedParts.length} พาร์ท)`
       );
 
-      setSaveSuccessMsg(`บันทึกการตั้งค่าการแสดงผล TV สำหรับไลน์ ${selectedLineId} เรียบร้อยแล้ว (เชื่อมโยงไปยังหน้าจอ TV อัตโนมัติ)`);
+      setSaveErrorMsg(null);
+      setSaveSuccessMsg(
+        tr(
+          `บันทึกการตั้งค่าการแสดงผล TV สำหรับไลน์ ${selectedLineId} เรียบร้อยแล้ว (เชื่อมโยงไปยังหน้าจอ TV อัตโนมัติ)`,
+          `TV display configuration saved for Line ${selectedLineId} (synced to TV Dashboard automatically)`,
+          `${selectedLineId} 라인의 TV 표시 설정이 저장되었습니다 (TV 대시보드에 자동 반영됨)`
+        )
+      );
       setTimeout(() => setSaveSuccessMsg(null), 4000);
     } catch (err: any) {
-      alert(`Error saving: ${err.message}`);
+      setSaveErrorMsg(
+        tr(
+          `เกิดข้อผิดพลาดในการบันทึก: ${err.message}`,
+          `Error saving: ${err.message}`,
+          `저장 오류: ${err.message}`
+        )
+      );
+      setTimeout(() => setSaveErrorMsg(null), 5000);
     }
   };
 
@@ -244,10 +265,20 @@ export const TvDisplayConfigView: React.FC = () => {
         <div>
           <h2 className="text-lg font-black text-white flex items-center gap-2">
             <Tv className="w-5 h-5 text-amber-400" />
-            <span>ตั้งค่าการแสดงผล TV (TV DISPLAY SETTINGS)</span>
+            <span>
+              {tr(
+                'ตั้งค่าการแสดงผล TV (TV DISPLAY SETTINGS)',
+                'TV DISPLAY SETTINGS',
+                'TV 화면 표시 설정 (TV DISPLAY SETTINGS)'
+              )}
+            </span>
           </h2>
           <p className="text-xs text-slate-400 mt-1">
-            เลือกชิ้นส่วนอะไหล่ 12 - 14 รายการหลักที่ต้องการแสดงผลในแต่ละไลน์ เพื่อไม่ให้หน้าจอ TV Dashboard หนาแน่นเกินไป
+            {tr(
+              'เลือกชิ้นส่วนอะไหล่ 12 - 14 รายการหลักที่ต้องการแสดงผลในแต่ละไลน์ เพื่อไม่ให้หน้าจอ TV Dashboard หนาแน่นเกินไป',
+              'Select 12–14 key tooling parts to show per production line so the TV Dashboard stays clean and readable.',
+              'TV 대시보드가 복잡해지지 않도록 각 라인별로 표시할 주요 부품 12~14개를 선택하세요.'
+            )}
           </p>
         </div>
 
@@ -255,10 +286,14 @@ export const TvDisplayConfigView: React.FC = () => {
           <button
             onClick={() => setIsCycleModalOpen(true)}
             className="liquid-pill px-3.5 py-1.5 bg-cyan-950/40 hover:bg-cyan-950/70 text-cyan-300 text-xs font-bold rounded-xl transition-all flex items-center gap-1.5 cursor-pointer border border-cyan-500/30 active:scale-95 shadow-sm"
-            title="ตั้งค่าลำดับการหมุนเวียนสายการผลิตบนหน้าจอ TV (Auto Cycle Order)"
+            title={tr(
+              'ตั้งค่าลำดับการหมุนเวียนสายการผลิตบนหน้าจอ TV (Auto Cycle Order)',
+              'Configure TV Auto-Cycle line sequence',
+              'TV 자동 순환 라인 순서 설정'
+            )}
           >
             <Sliders className="w-3.5 h-3.5" />
-            <span>ลำดับหมุนเวียนไลน์</span>
+            <span>{tr('ลำดับหมุนเวียนไลน์', 'Auto-Cycle Order', '라인 순환 순서')}</span>
           </button>
 
           <button
@@ -266,7 +301,7 @@ export const TvDisplayConfigView: React.FC = () => {
             className="liquid-pill px-3.5 py-1.5 bg-white/[0.05] hover:bg-white/[0.1] text-slate-200 text-xs font-bold rounded-xl transition-all flex items-center gap-1.5 cursor-pointer border border-white/10 active:scale-95 shadow-sm"
           >
             <RotateCw className="w-3.5 h-3.5" />
-            <span>ค่าเริ่มต้น</span>
+            <span>{tr('ค่าเริ่มต้น', 'Reset Default', '기본값 초기화')}</span>
           </button>
 
           <button
@@ -274,7 +309,7 @@ export const TvDisplayConfigView: React.FC = () => {
             className="liquid-pill px-4 py-1.5 bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 text-slate-950 text-xs font-black rounded-xl shadow-[0_0_15px_rgba(245,158,11,0.4)] transition-all flex items-center gap-1.5 cursor-pointer active:scale-95"
           >
             <Save className="w-4 h-4" />
-            <span>บันทึกการตั้งค่า</span>
+            <span>{tr('บันทึกการตั้งค่า', 'Save Settings', '설정 저장')}</span>
           </button>
         </div>
       </div>
@@ -284,6 +319,14 @@ export const TvDisplayConfigView: React.FC = () => {
         <div className="p-3 bg-emerald-950/80 border border-emerald-500/50 text-emerald-300 rounded-xl text-xs font-bold flex items-center gap-2 animate-fadeIn shadow-lg">
           <Check className="w-4 h-4 text-emerald-400" />
           <span>{saveSuccessMsg}</span>
+        </div>
+      )}
+
+      {/* Error Notification */}
+      {saveErrorMsg && (
+        <div className="p-3 bg-rose-950/80 border border-rose-500/50 text-rose-300 rounded-xl text-xs font-bold flex items-center gap-2 animate-fadeIn shadow-lg">
+          <AlertCircle className="w-4 h-4 text-rose-400" />
+          <span>{saveErrorMsg}</span>
         </div>
       )}
 
@@ -322,25 +365,29 @@ export const TvDisplayConfigView: React.FC = () => {
           <div className="flex flex-col gap-2 mb-2.5">
             <div className="flex items-center justify-between">
               <span className="text-xs font-extrabold text-white flex items-center gap-1.5">
-                <span>รายการพาร์ท</span>
+                <span>{tr('รายการพาร์ท', 'Available Parts', '부품 목록')}</span>
                 <span className="bg-amber-400/20 text-amber-300 text-[10px] px-2 py-0.5 rounded-full font-bold font-mono border border-amber-400/30">
-                  {availableParts.length} รายการ
+                  {tr(`${availableParts.length} รายการ`, `${availableParts.length} items`, `${availableParts.length}개`)}
                 </span>
               </span>
               
               <button
                 onClick={handleSelectAllInstalled}
                 className="text-[10px] text-amber-300 hover:text-amber-200 bg-amber-400/10 hover:bg-amber-400/20 px-2.5 py-1 rounded-lg border border-amber-400/30 font-bold transition-all cursor-pointer flex items-center gap-1 active:scale-95"
-                title="เลือกพาร์ทที่ติดตั้งในไลน์นี้ทั้งหมดขึ้นจอ TV"
+                title={tr('เลือกพาร์ทที่ติดตั้งในไลน์นี้ทั้งหมดขึ้นจอ TV', 'Select all installed parts on this line for TV display', '이 라인에 장착된 모든 부품을 TV 목록에 추가')}
               >
                 <Plus className="w-3 h-3" />
-                <span>เลือกที่ติดตั้งทั้งหมด</span>
+                <span>{tr('เลือกที่ติดตั้งทั้งหมด', 'Select All Installed', '장착 부품 모두 선택')}</span>
               </button>
             </div>
 
             {/* Information Banner indicating that only installed parts are shown */}
             <div className="p-2 bg-amber-400/5 border border-amber-400/25 rounded-xl text-[10px] text-amber-300 font-medium leading-relaxed">
-              แสดงเฉพาะพาร์ทที่ติดตั้งในสเตจต่างๆ ของไลน์ <strong>{selectedLineId}</strong> ({totalInstalledCount} พาร์ท) เพื่อป้องกันการสับสน
+              {tr(
+                `แสดงเฉพาะพาร์ทที่ติดตั้งในสเตจต่างๆ ของไลน์ ${selectedLineId} (${totalInstalledCount} พาร์ท) เพื่อป้องกันการสับสน`,
+                `Showing only parts installed on Line ${selectedLineId} (${totalInstalledCount} parts) to avoid clutter.`,
+                `혼동을 방지하기 위해 ${selectedLineId} 라인에 장착된 부품만 표시합니다 (${totalInstalledCount}개).`
+              )}
             </div>
           </div>
 
@@ -349,7 +396,7 @@ export const TvDisplayConfigView: React.FC = () => {
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400" />
             <input
               type="text"
-              placeholder="ค้นหาตามพาร์ทโค้ด, ชื่อพาร์ท หรือสเตจ..."
+              placeholder={tr('ค้นหาตามพาร์ทโค้ด, ชื่อพาร์ท หรือสเตจ...', 'Search by part code, name, or stage...', '부품 코드, 부품명 또는 스테이지 검색...')}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="liquid-input w-full pl-9 pr-3 py-1.5 text-xs text-white placeholder-slate-500 rounded-xl focus:outline-none focus:border-amber-400"
@@ -360,7 +407,7 @@ export const TvDisplayConfigView: React.FC = () => {
           <div className="flex-1 overflow-y-auto space-y-2 pr-1 text-xs custom-scrollbar">
             {availableParts.length === 0 ? (
               <div className="text-center py-12 text-slate-500 text-xs">
-                ไม่พบข้อมูลพาร์ทที่ติดตั้งในไลน์นี้
+                {tr('ไม่พบข้อมูลพาร์ทที่ติดตั้งในไลน์นี้', 'No installed parts found on this line', '이 라인에 장착된 부품이 없습니다')}
               </div>
             ) : (
               availableParts.map((pm) => {
@@ -379,16 +426,16 @@ export const TvDisplayConfigView: React.FC = () => {
                         )}
                         {pm.isInstalled ? (
                           <span className="bg-indigo-950/60 text-indigo-300 text-[9px] px-2 py-0.5 rounded-lg font-semibold border border-indigo-500/30 font-mono">
-                            ติดตั้งแล้ว ({pm.installQty} ชิ้น)
+                            {tr(`ติดตั้งแล้ว (${pm.installQty} ชิ้น)`, `Installed (${pm.installQty} EA)`, `장착됨 (${pm.installQty} EA)`)}
                           </span>
                         ) : (
                           <span className="bg-slate-900/60 text-slate-400 text-[9px] px-2 py-0.5 rounded-lg border border-white/10 font-mono">
-                            ไม่ได้ติดตั้ง
+                            {tr('ไม่ได้ติดตั้ง', 'Not Installed', '미장착')}
                           </span>
                         )}
                         {isSelected && (
                           <span className="bg-amber-950/80 text-amber-400 text-[9px] px-2 py-0.5 rounded-lg font-black border border-amber-500/40">
-                            เลือกแล้ว
+                            {tr('เลือกแล้ว', 'Selected', '선택됨')}
                           </span>
                         )}
                       </div>
@@ -405,7 +452,7 @@ export const TvDisplayConfigView: React.FC = () => {
                           ? 'bg-white/[0.02] text-slate-600 border border-white/5 cursor-not-allowed' 
                           : 'bg-amber-400/15 text-amber-300 border border-amber-400/40 hover:bg-amber-400 hover:text-slate-950 cursor-pointer active:scale-95 shadow-sm'
                       }`}
-                      title="เพิ่มพาร์ทลงในรายการแสดงผล TV"
+                      title={tr('เพิ่มพาร์ทลงในรายการแสดงผล TV', 'Add part to TV display list', 'TV 표시 목록에 부품 추가')}
                     >
                       <Plus className="w-4 h-4" />
                     </button>
@@ -420,7 +467,9 @@ export const TvDisplayConfigView: React.FC = () => {
         <div className="lg:col-span-7 bg-black/40 border border-white/10 rounded-2xl p-3.5 flex flex-col h-[540px]">
           <div className="flex items-center justify-between border-b border-white/10 pb-2 mb-2.5">
             <div className="flex items-center gap-2">
-              <span className="text-xs font-extrabold text-white">รายการที่จะนำขึ้นหน้าจอ TV</span>
+              <span className="text-xs font-extrabold text-white">
+                {tr('รายการที่จะนำขึ้นหน้าจอ TV', 'Items Shown on TV Screen', 'TV 화면에 표시할 부품 목록')}
+              </span>
               <span className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full font-mono border ${
                 selectedParts.length > 14 
                   ? 'bg-rose-950/80 text-rose-300 border-rose-500/50' 
@@ -430,7 +479,7 @@ export const TvDisplayConfigView: React.FC = () => {
                       ? 'bg-amber-950/80 text-amber-300 border-amber-500/50'
                       : 'bg-white/10 text-slate-300 border-white/10'
               }`}>
-                {selectedParts.length} รายการ
+                {tr(`${selectedParts.length} รายการ`, `${selectedParts.length} items`, `${selectedParts.length}개`)}
               </span>
             </div>
 
@@ -440,12 +489,12 @@ export const TvDisplayConfigView: React.FC = () => {
                   onClick={handleClearAll}
                   className="text-[10px] text-rose-300 hover:text-rose-200 bg-rose-950/40 hover:bg-rose-900/50 px-2 py-0.5 rounded-lg border border-rose-500/30 font-bold transition-all cursor-pointer"
                 >
-                  ล้างรายการ
+                  {tr('ล้างรายการ', 'Clear All', '목록 비우기')}
                 </button>
               )}
               <span className="text-[10px] text-slate-400 flex items-center gap-1">
                 <HelpCircle className="w-3 h-3 text-slate-400" />
-                <span>แนะนำ 12 - 14 รายการ</span>
+                <span>{tr('แนะนำ 12 - 14 รายการ', 'Recommended 12–14 items', '권장 12~14개 항목')}</span>
               </span>
             </div>
           </div>
@@ -455,7 +504,12 @@ export const TvDisplayConfigView: React.FC = () => {
             <div className="p-2.5 bg-rose-950/50 border border-rose-500/40 text-rose-300 rounded-xl text-[10px] mb-2 flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0 text-rose-400" />
               <span>
-                <strong>คำเตือน:</strong> คุณเลือกไป {selectedParts.length} รายการแล้ว (เกิน 14 รายการ) หน้าจอ TV อาจจะดูอัดแน่นและตัวอักษรเล็กเกินกว่าจะสแกนสายตาได้อย่างรวดเร็ว
+                <strong>{tr('คำเตือน:', 'Warning:', '주의:')}</strong>{' '}
+                {tr(
+                  `คุณเลือกไป ${selectedParts.length} รายการแล้ว (เกิน 14 รายการ) หน้าจอ TV อาจจะดูอัดแน่นและตัวอักษรเล็กเกินกว่าจะสแกนสายตาได้อย่างรวดเร็ว`,
+                  `You selected ${selectedParts.length} items (over 14). The TV screen may appear crowded and harder to scan quickly.`,
+                  `${selectedParts.length}개 항목을 선택했습니다 (14개 초과). TV 화면이 과밀해져 한눈에 보기 어려울 수 있습니다.`
+                )}
               </span>
             </div>
           )}
@@ -465,9 +519,15 @@ export const TvDisplayConfigView: React.FC = () => {
             {selectedParts.length === 0 ? (
               <div className="h-full flex flex-col items-center justify-center text-center p-8 text-slate-500">
                 <Tv className="w-12 h-12 text-slate-600 stroke-[1.5] mb-2" />
-                <p className="text-xs font-bold text-slate-400">ยังไม่มีการเจาะจงรายการตั้งค่า</p>
+                <p className="text-xs font-bold text-slate-400">
+                  {tr('ยังไม่มีการเจาะจงรายการตั้งค่า', 'No custom display items configured yet', '사용자 지정 표시 목록이 없습니다')}
+                </p>
                 <p className="text-[10px] text-slate-500 mt-1 max-w-[280px]">
-                  จะใช้ค่าเริ่มต้นคือดึงรายการชิ้นส่วนอะไหล่ทั้งหมดที่ติดตั้งบนไลน์นี้มาแสดงผล หรือกดปุ่ม <strong>"เลือกที่ติดตั้งทั้งหมด"</strong> เพื่อเริ่มจัดเรียง
+                  {tr(
+                    'จะใช้ค่าเริ่มต้นคือดึงรายการชิ้นส่วนอะไหล่ทั้งหมดที่ติดตั้งบนไลน์นี้มาแสดงผล หรือกดปุ่ม "เลือกที่ติดตั้งทั้งหมด" เพื่อเริ่มจัดเรียง',
+                    'Default displays all parts installed on this line, or click "Select All Installed" to customize and reorder.',
+                    '기본값은 이 라인에 장착된 모든 부품을 표시합니다. 순서를 변경하려면 "장착 부품 모두 선택"을 누르세요.'
+                  )}
                 </p>
               </div>
             ) : (
@@ -514,7 +574,7 @@ export const TvDisplayConfigView: React.FC = () => {
                         )}
                         {!item.isInstalled && (
                           <span className="bg-amber-950/50 text-amber-300 border border-amber-500/40 text-[8px] px-1.5 py-0.5 rounded-lg font-bold">
-                            ไม่ได้ติดตั้ง
+                            {tr('ไม่ได้ติดตั้ง', 'Not Installed', '미장착')}
                           </span>
                         )}
                       </div>
@@ -527,7 +587,7 @@ export const TvDisplayConfigView: React.FC = () => {
                     <button
                       onClick={() => handleRemovePart(item.partCode)}
                       className="p-2 bg-rose-950/40 text-rose-300 border border-rose-500/40 hover:bg-rose-500 hover:text-white rounded-xl transition-all cursor-pointer shrink-0 active:scale-95"
-                      title="ลบออกจากรายการ TV"
+                      title={tr('ลบออกจากรายการ TV', 'Remove from TV list', 'TV 목록에서 제거')}
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>

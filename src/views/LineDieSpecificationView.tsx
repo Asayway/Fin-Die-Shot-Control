@@ -51,6 +51,10 @@ const ALL_LINE_OPTIONS: LineOption[] = [
 
 export const LineDieSpecificationView: React.FC = () => {
   const { language } = useLanguage();
+  const isTH = language === 'TH';
+  const isKO = language === 'KO';
+  const tr = (th: string, en: string, ko: string) => (isTH ? th : isKO ? ko : en);
+
   const [selectedLineFilter, setSelectedLineFilter] = useState<string>('E1');
   const [lineConfigs, setLineConfigs] = useState<Record<string, LineActiveConfiguration>>({});
   const [lineStatuses, setLineStatuses] = useState<Record<string, MachineStatus>>({});
@@ -123,7 +127,13 @@ export const LineDieSpecificationView: React.FC = () => {
     }));
 
     storageService.saveLineConfig(updated);
-    showToast(`อัปเดตสเปก ${field.toString()} ของไลน์ ${lineId} เรียบร้อยแล้ว`);
+    showToast(
+      tr(
+        `อัปเดตสเปก ${field.toString()} ของไลน์ ${lineId} เรียบร้อยแล้ว`,
+        `Updated ${field.toString()} spec for Line ${lineId}`,
+        `${lineId} 라인의 ${field.toString()} 사양이 업데이트되었습니다`
+      )
+    );
   };
 
   const handleStatusChange = (lineId: ProductionLineId, status: MachineStatus) => {
@@ -150,7 +160,13 @@ export const LineDieSpecificationView: React.FC = () => {
       storageService.saveLineConfig(updatedConfig);
     }
 
-    showToast(`เปลี่ยนสถานะไลน์ ${lineId} เป็น [${status}] เรียบร้อยแล้ว`);
+    showToast(
+      tr(
+        `เปลี่ยนสถานะไลน์ ${lineId} เป็น [${status}] เรียบร้อยแล้ว`,
+        `Changed Line ${lineId} status to [${status}]`,
+        `${lineId} 라인 상태가 [${status}](으)로 변경되었습니다`
+      )
+    );
   };
 
   const showToast = (msg: string) => {
@@ -270,12 +286,19 @@ export const LineDieSpecificationView: React.FC = () => {
           <span className="px-2.5 py-1 rounded bg-cyan-950/80 border border-cyan-500 text-cyan-300 font-mono text-[11px] font-bold">
             UNIFIED LINE & DIE SETTING
           </span>
-          <span className="text-slate-400 font-thai">
-            | ตั้งค่าสเปกไลน์ผลิตและสถานะเปิด/ปิดการทำงาน
+          <span className="text-slate-400 font-sans">
+            | {tr(
+              'ตั้งค่าสเปกไลน์ผลิตและสถานะเปิด/ปิดการทำงาน',
+              'Configure Production Line Specs & Operational Status',
+              '생산 라인 사양 및 가동 상태 설정'
+            )}
           </span>
         </div>
         <div className="text-slate-400 font-mono text-xs">
-          กำลังตั้งค่า: <span className="text-cyan-300 font-bold">{selectedLineFilter === 'ALL' ? 'ALL LINES (7 Lines: E1-E5)' : `LINE ${selectedLineFilter}`}</span>
+          {tr('กำลังตั้งค่า:', 'Configuring:', '설정 대상:')}{' '}
+          <span className="text-cyan-300 font-bold">
+            {selectedLineFilter === 'ALL' ? 'ALL LINES (7 Lines: E1-E5)' : `LINE ${selectedLineFilter}`}
+          </span>
         </div>
       </div>
 
@@ -286,14 +309,24 @@ export const LineDieSpecificationView: React.FC = () => {
             <div>
               <h4 className="text-sm font-bold text-cyan-400 flex items-center gap-2">
                 <Sparkles className="w-4 h-4 text-cyan-400 animate-pulse" />
-                ไลน์ E3: การสลับใช้งาน Fin Die (Active Fin Die Selector for Machine E3)
+                {tr(
+                  'ไลน์ E3: การสลับใช้งาน Fin Die (Active Fin Die Selector for Machine E3)',
+                  'Line E3: Active Fin Die Selector (Shared Press Machine)',
+                  '라인 E3: 활성 Fin Die 선택 (E3 설비 공용 금형 전환)'
+                )}
               </h4>
               <p className="text-xs text-slate-400 mt-0.5">
-                เครื่องปั๊ม E3 แชร์การผลิต 3 Fin Die (E3 SLIT, E3 WL+, E3 New Cor) ยอดช็อตเครื่องปั๊มจะถูกคำนวณสะสมเฉพาะ Fin Die ที่เลือกเปิดใช้งานอยู่เท่านั้น Fin Die อื่นจะถูกคงยอดช็อตเดิมไว้
+                {tr(
+                  'เครื่องปั๊ม E3 แชร์การผลิต 3 Fin Die (E3 SLIT, E3 WL+, E3 New Cor) ยอดช็อตเครื่องปั๊มจะถูกคำนวณสะสมเฉพาะ Fin Die ที่เลือกเปิดใช้งานอยู่เท่านั้น Fin Die อื่นจะถูกคงยอดช็อตเดิมไว้',
+                  'Machine E3 shares 3 Fin Dies (E3 SLIT, E3 WL+, E3 New Cor). Shot pulses accumulate only on the selected Active Fin Die while others hold their counts.',
+                  'E3 프레스 설비는 3개의 Fin Die(E3 SLIT, E3 WL+, E3 New Cor)를 공유합니다. 선택된 활성 Fin Die에만 타수가 누적되며 나머지 금형은 기존 타수가 유지됩니다.'
+                )}
               </p>
             </div>
             <div className="flex items-center gap-2">
-              <span className="text-[11px] font-bold text-slate-400">Fin Die ที่เปิดใช้งานขณะนี้:</span>
+              <span className="text-[11px] font-bold text-slate-400">
+                {tr('Fin Die ที่เปิดใช้งานขณะนี้:', 'Currently Active Fin Die:', '현재 활성 Fin Die:')}
+              </span>
               <span className="px-3 py-1 rounded-lg bg-emerald-500/20 text-emerald-400 font-extrabold text-xs border border-emerald-500/40 flex items-center gap-1.5">
                 <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
                 {activeE3Die === 'E3 SLIT' ? 'E3 SLIT (Slit 3P)' : activeE3Die === 'E3 WL+' ? 'E3 WL+ (WL+ 4P)' : 'E3 New Cor (Corr 4P)'}
@@ -314,7 +347,13 @@ export const LineDieSpecificationView: React.FC = () => {
                   type="button"
                   onClick={() => {
                     storageService.setActiveE3FinDie(item.id as any);
-                    showToast(`สลับใช้งาน Fin Die ไลน์ E3 เป็น [${item.label}] เรียบร้อยแล้ว`);
+                    showToast(
+                      tr(
+                        `สลับใช้งาน Fin Die ไลน์ E3 เป็น [${item.label}] เรียบร้อยแล้ว`,
+                        `Switched Line E3 Active Fin Die to [${item.label}]`,
+                        `E3 라인 활성 Fin Die를 [${item.label}](으)로 전환했습니다`
+                      )
+                    );
                   }}
                   className={`p-3.5 rounded-xl border transition-all text-left flex flex-col justify-between cursor-pointer ${
                     isActive
@@ -328,11 +367,11 @@ export const LineDieSpecificationView: React.FC = () => {
                     </span>
                     {isActive ? (
                       <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500 text-slate-950">
-                        🟢 ACTIVE (คำนวณช็อต)
+                        🟢 {tr('ACTIVE (คำนวณช็อต)', 'ACTIVE (Counting)', 'ACTIVE (타수 누적)')}
                       </span>
                     ) : (
                       <span className="px-2 py-0.5 rounded text-[10px] font-medium bg-slate-800 text-slate-400">
-                        ⏸️ STANDBY (คงยอดช็อตเดิม)
+                        ⏸️ {tr('STANDBY (คงยอดช็อตเดิม)', 'STANDBY (Hold Count)', 'STANDBY (타수 유지)')}
                       </span>
                     )}
                   </div>
@@ -377,7 +416,11 @@ export const LineDieSpecificationView: React.FC = () => {
                   <div>
                     <div className="flex items-center gap-2.5">
                       <h3 className="text-sm sm:text-base font-bold text-white font-mono tracking-wide">
-                        สเปกและสถานะสายการผลิต (LINE SPEC & STATUS) - ไลน์ {line.label} ({line.tag})
+                        {tr(
+                          `สเปกและสถานะสายการผลิต (LINE SPEC & STATUS) - ไลน์ ${line.label} (${line.tag})`,
+                          `LINE SPEC & STATUS - LINE ${line.label} (${line.tag})`,
+                          `생산 라인 사양 및 상태 (LINE SPEC & STATUS) - ${line.label} (${line.tag})`
+                        )}
                       </h3>
                       <span className={`px-2.5 py-0.5 rounded text-[11px] font-mono font-extrabold border ${
                         isRunning 
@@ -391,8 +434,12 @@ export const LineDieSpecificationView: React.FC = () => {
                         {currentStatus}
                       </span>
                     </div>
-                    <p className="text-xs text-slate-400 font-thai mt-0.5">
-                      ปรับสเปกขนาดท่อ, ลายฟิน, Pitch, ชนิดวัสดุ และกำหนดสถานะเปิด/ปิดการทำงานของไลน์ผลิต
+                    <p className="text-xs text-slate-400 font-sans mt-0.5">
+                      {tr(
+                        'ปรับสเปกขนาดท่อ, ลายฟิน, Pitch, ชนิดวัสดุ และกำหนดสถานะเปิด/ปิดการทำงานของไลน์ผลิต',
+                        'Configure tube diameter, fin pattern, pitch, material type, and line operational status.',
+                        '튜브 크기, 핀 형상, 피치(Pitch), 소재 종류 및 생산 라인의 가동/중지 상태를 설정합니다.'
+                      )}
                     </p>
                   </div>
                 </div>
@@ -403,7 +450,7 @@ export const LineDieSpecificationView: React.FC = () => {
                 {/* 1. TUBE SIZE */}
                 <div className="space-y-1.5 bg-[#070d1a] border border-slate-800/90 p-2.5 rounded-xl">
                   <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block font-mono">
-                    1. TUBE SIZE (ขนาดท่อ)
+                    {tr('1. TUBE SIZE (ขนาดท่อ)', '1. TUBE SIZE', '1. TUBE SIZE (튜브 직경)')}
                   </label>
                   <select
                     id={`tube-size-${line.id}`}
@@ -411,18 +458,18 @@ export const LineDieSpecificationView: React.FC = () => {
                     onChange={(e) => handleFieldChange(line.id, 'tubeSize', e.target.value as TubeSize)}
                     className="w-full bg-[#0e172a] border border-cyan-800/50 rounded-lg px-2.5 py-1.5 text-xs text-cyan-200 font-bold focus:outline-none focus:border-cyan-400 cursor-pointer"
                   >
-                    <option value="Ø7">Ø7 (ท่อ 7 มม.)</option>
-                    <option value="Ø5">Ø5 (ท่อ 5 มม.)</option>
-                    <option value="Ø9.52">Ø9.52 (ท่อ 3/8")</option>
-                    <option value="Ø8">Ø8 (ท่อ 8 มม.)</option>
-                    <option value="Ø6.35">Ø6.35 (ท่อ 1/4")</option>
+                    <option value="Ø7">{tr('Ø7 (ท่อ 7 มม.)', 'Ø7 (7 mm Tube)', 'Ø7 (7mm 튜브)')}</option>
+                    <option value="Ø5">{tr('Ø5 (ท่อ 5 มม.)', 'Ø5 (5 mm Tube)', 'Ø5 (5mm 튜브)')}</option>
+                    <option value="Ø9.52">{tr('Ø9.52 (ท่อ 3/8")', 'Ø9.52 (3/8" Tube)', 'Ø9.52 (3/8" 튜브)')}</option>
+                    <option value="Ø8">{tr('Ø8 (ท่อ 8 มม.)', 'Ø8 (8 mm Tube)', 'Ø8 (8mm 튜브)')}</option>
+                    <option value="Ø6.35">{tr('Ø6.35 (ท่อ 1/4")', 'Ø6.35 (1/4" Tube)', 'Ø6.35 (1/4" 튜브)')}</option>
                   </select>
                 </div>
 
                 {/* 2. FIN TYPE */}
                 <div className="space-y-1.5 bg-[#070d1a] border border-slate-800/90 p-2.5 rounded-xl">
                   <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block font-mono">
-                    2. FIN TYPE (ลายฟิน)
+                    {tr('2. FIN TYPE (ลายฟิน)', '2. FIN TYPE', '2. FIN TYPE (핀 형상)')}
                   </label>
                   <select
                     id={`fin-type-${line.id}`}
@@ -444,7 +491,7 @@ export const LineDieSpecificationView: React.FC = () => {
                 {/* 3. DIE SPEC / PITCH */}
                 <div className="space-y-1.5 bg-[#070d1a] border border-slate-800/90 p-2.5 rounded-xl">
                   <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block font-mono">
-                    3. DIE SPEC / PITCH
+                    {tr('3. DIE SPEC / PITCH (ระยะพิตช์)', '3. DIE SPEC / PITCH', '3. DIE SPEC / PITCH (피치)')}
                   </label>
                   <select
                     id={`die-spec-${line.id}`}
@@ -460,7 +507,7 @@ export const LineDieSpecificationView: React.FC = () => {
                 {/* 4. FIN MATERIAL */}
                 <div className="space-y-1.5 bg-[#070d1a] border border-slate-800/90 p-2.5 rounded-xl">
                   <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block font-mono">
-                    4. FIN MATERIAL (ชนิดวัสดุ)
+                    {tr('4. FIN MATERIAL (ชนิดวัสดุ)', '4. FIN MATERIAL', '4. FIN MATERIAL (소재 재질)')}
                   </label>
                   <select
                     id={`fin-material-${line.id}`}
@@ -477,7 +524,7 @@ export const LineDieSpecificationView: React.FC = () => {
                 {/* 5. DIE CODE & DIE NAME */}
                 <div className="space-y-1.5 bg-[#070d1a] border border-slate-800/90 p-2.5 rounded-xl">
                   <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block font-mono">
-                    5. DIE CODE & DIE NAME
+                    {tr('5. DIE CODE & DIE NAME (รหัสแม่พิมพ์)', '5. DIE CODE & DIE NAME', '5. DIE CODE & DIE NAME (금형 코드)')}
                   </label>
                   <input
                     id={`die-code-${line.id}`}
@@ -485,14 +532,14 @@ export const LineDieSpecificationView: React.FC = () => {
                     value={cfg.dieCode || line.defaultDieCode}
                     onChange={(e) => handleFieldChange(line.id, 'dieCode', e.target.value)}
                     className="w-full bg-[#0e172a] border border-cyan-800/50 rounded-lg px-2.5 py-1.5 text-xs text-white font-mono font-bold focus:outline-none focus:border-cyan-400"
-                    placeholder="รหัสแม่พิมพ์..."
+                    placeholder={tr('รหัสแม่พิมพ์...', 'Die Code...', '금형 코드...')}
                   />
                 </div>
 
                 {/* 6. DEFAULT SPM */}
                 <div className="space-y-1.5 bg-[#070d1a] border border-slate-800/90 p-2.5 rounded-xl">
                   <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block font-mono">
-                    6. DEFAULT SPM
+                    {tr('6. DEFAULT SPM (ความเร็วมาตรฐาน)', '6. DEFAULT SPM', '6. DEFAULT SPM (기본 SPM)')}
                   </label>
                   <input
                     id={`default-spm-${line.id}`}
@@ -500,7 +547,7 @@ export const LineDieSpecificationView: React.FC = () => {
                     value={cfg.defaultSpm || line.defaultSpm}
                     onChange={(e) => handleFieldChange(line.id, 'defaultSpm', Number(e.target.value) || 100)}
                     className="w-full bg-[#0e172a] border border-cyan-800/50 rounded-lg px-2.5 py-1.5 text-xs text-white font-mono focus:outline-none focus:border-cyan-400"
-                    placeholder="ความเร็ว SPM..."
+                    placeholder={tr('ความเร็ว SPM...', 'SPM speed...', 'SPM 속도...')}
                   />
                 </div>
               </div>
@@ -512,10 +559,18 @@ export const LineDieSpecificationView: React.FC = () => {
                     <Power className="w-4 h-4 text-cyan-400" />
                     <div>
                       <h4 className="text-xs font-bold text-slate-200 font-mono">
-                        กำหนดสถานะการเปิด/ปิดไลน์ผลิต (LINE OPERATIONAL & PRODUCTION STATUS)
+                        {tr(
+                          'กำหนดสถานะการเปิด/ปิดไลน์ผลิต (LINE OPERATIONAL & PRODUCTION STATUS)',
+                          'LINE OPERATIONAL & PRODUCTION STATUS',
+                          '생산 라인 가동 상태 설정 (LINE OPERATIONAL & PRODUCTION STATUS)'
+                        )}
                       </h4>
-                      <p className="text-[11px] text-slate-400 font-thai">
-                        เลือกสถานะไลน์ผลิต หากไลน์ไม่มีแผนผลิต ให้ตั้งค่าเป็น IDLE หรือ STOPPED (ปิดไลน์) ระบบจะแสดงสัญลักษณ์และแจ้งเตือนพนักงาน
+                      <p className="text-[11px] text-slate-400 font-sans">
+                        {tr(
+                          'เลือกสถานะไลน์ผลิต หากไลน์ไม่มีแผนผลิต ให้ตั้งค่าเป็น IDLE หรือ STOPPED (ปิดไลน์) ระบบจะแสดงสัญลักษณ์และแจ้งเตือนพนักงาน',
+                          'Select the line operational status. Set to IDLE or STOPPED if there is no production plan to alert operators on the TV Monitor.',
+                          '라인 가동 상태를 선택하세요. 생산 계획이 없을 경우 IDLE 또는 STOPPED로 설정하면 TV 모니터에 알림 배지가 표시됩니다.'
+                        )}
                       </p>
                     </div>
                   </div>
@@ -542,56 +597,56 @@ export const LineDieSpecificationView: React.FC = () => {
                   <button
                     id={`btn-status-running-${line.id}`}
                     onClick={() => handleStatusChange(line.id, 'RUNNING')}
-                    className={`py-2.5 px-3 rounded-xl font-mono text-xs font-extrabold flex items-center justify-center gap-2 transition-all border ${
+                    className={`py-2.5 px-3 rounded-xl font-mono text-xs font-extrabold flex items-center justify-center gap-2 transition-all border cursor-pointer ${
                       isRunning
                         ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 border-emerald-300 shadow-lg shadow-emerald-900/40 ring-2 ring-emerald-400/50'
                         : 'bg-[#0a141c] text-emerald-400/80 border-slate-800 hover:border-emerald-700/50 hover:bg-emerald-950/20'
                     }`}
                   >
                     <span className={`w-2.5 h-2.5 rounded-full ${isRunning ? 'bg-slate-950 animate-ping' : 'bg-emerald-500'}`} />
-                    <span>RUNNING (เปิดผลิตปกติ)</span>
+                    <span>{tr('RUNNING (เปิดผลิตปกติ)', 'RUNNING (In Production)', 'RUNNING (정상 가동)')}</span>
                   </button>
 
                   {/* IDLE BUTTON */}
                   <button
                     id={`btn-status-idle-${line.id}`}
                     onClick={() => handleStatusChange(line.id, 'IDLE')}
-                    className={`py-2.5 px-3 rounded-xl font-mono text-xs font-extrabold flex items-center justify-center gap-2 transition-all border ${
+                    className={`py-2.5 px-3 rounded-xl font-mono text-xs font-extrabold flex items-center justify-center gap-2 transition-all border cursor-pointer ${
                       isIdle
                         ? 'bg-amber-500 hover:bg-amber-400 text-slate-950 border-amber-300 shadow-lg shadow-amber-900/40 ring-2 ring-amber-400/50'
                         : 'bg-[#14120a] text-amber-400/80 border-slate-800 hover:border-amber-700/50 hover:bg-amber-950/20'
                     }`}
                   >
                     <span className={`w-2.5 h-2.5 rounded-full ${isIdle ? 'bg-slate-950' : 'bg-amber-500'}`} />
-                    <span>IDLE (พักสาย/ไม่มีแผน)</span>
+                    <span>{tr('IDLE (พักสาย/ไม่มีแผน)', 'IDLE (Standby / No Plan)', 'IDLE (대기 / 계획 없음)')}</span>
                   </button>
 
                   {/* MAINTENANCE BUTTON */}
                   <button
                     id={`btn-status-maint-${line.id}`}
                     onClick={() => handleStatusChange(line.id, 'MAINTENANCE')}
-                    className={`py-2.5 px-3 rounded-xl font-mono text-xs font-extrabold flex items-center justify-center gap-2 transition-all border ${
+                    className={`py-2.5 px-3 rounded-xl font-mono text-xs font-extrabold flex items-center justify-center gap-2 transition-all border cursor-pointer ${
                       isMaintenance
                         ? 'bg-blue-500 hover:bg-blue-400 text-slate-950 border-blue-300 shadow-lg shadow-blue-900/40 ring-2 ring-blue-400/50'
                         : 'bg-[#0a121c] text-blue-400/80 border-slate-800 hover:border-blue-700/50 hover:bg-blue-950/20'
                     }`}
                   >
                     <Wrench className="w-3.5 h-3.5" />
-                    <span>MAINTENANCE (ซ่อมบำรุง)</span>
+                    <span>{tr('MAINTENANCE (ซ่อมบำรุง)', 'MAINTENANCE (PM / Repair)', 'MAINTENANCE (정비 / 수리 중)')}</span>
                   </button>
 
                   {/* STOPPED BUTTON */}
                   <button
                     id={`btn-status-stopped-${line.id}`}
                     onClick={() => handleStatusChange(line.id, 'STOPPED')}
-                    className={`py-2.5 px-3 rounded-xl font-mono text-xs font-extrabold flex items-center justify-center gap-2 transition-all border ${
+                    className={`py-2.5 px-3 rounded-xl font-mono text-xs font-extrabold flex items-center justify-center gap-2 transition-all border cursor-pointer ${
                       isStopped
                         ? 'bg-rose-600 hover:bg-rose-500 text-white border-rose-400 shadow-lg shadow-rose-900/50 ring-2 ring-rose-500/50'
                         : 'bg-[#180a0e] text-rose-400/80 border-slate-800 hover:border-rose-700/50 hover:bg-rose-950/20'
                     }`}
                   >
                     <Power className="w-3.5 h-3.5" />
-                    <span>STOPPED (ปิดไลน์ผลิต)</span>
+                    <span>{tr('STOPPED (ปิดไลน์ผลิต)', 'STOPPED (Line Off)', 'STOPPED (라인 정지)')}</span>
                   </button>
                 </div>
               </div>

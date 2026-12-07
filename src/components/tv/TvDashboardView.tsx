@@ -751,7 +751,13 @@ export const TvDashboardView: React.FC<TvDashboardViewProps> = ({
       <div className="flex-1 flex items-center justify-center p-8 bg-[#000000] text-white font-mono">
         <div className="text-center">
           <div className="w-8 h-8 border-2 border-white border-t-transparent rounded-full animate-spin mx-auto mb-3" />
-          <p className="font-bold">LOADING LG MONITOR DASHBOARD...</p>
+          <p className="font-bold">
+            {language === 'TH'
+              ? 'กำลังโหลดหน้าจอ MONITOR...'
+              : language === 'KO'
+              ? '모니터 대시보드 로딩 중...'
+              : 'LOADING LG MONITOR DASHBOARD...'}
+          </p>
         </div>
       </div>
     );
@@ -819,10 +825,16 @@ export const TvDashboardView: React.FC<TvDashboardViewProps> = ({
               type="button"
               onClick={onToggleFullscreen}
               className="liquid-pill p-2 sm:px-3 sm:py-2 bg-white/[0.06] hover:bg-white/[0.12] text-white font-bold cursor-pointer flex items-center gap-1.5 shadow-sm active:scale-95"
-              title="Toggle Fullscreen"
+              title={language === 'TH' ? 'สลับเต็มหน้าจอ' : language === 'KO' ? '전체 화면 전환' : 'Toggle Fullscreen'}
             >
               {isFullscreenMode ? <Minimize2 className="w-4 h-4 text-cyan-400" /> : <Maximize2 className="w-4 h-4 text-cyan-400" />}
-              <span className="hidden sm:inline text-xs font-mono font-bold">FULLSCREEN</span>
+              <span className="hidden sm:inline text-xs font-mono font-bold">
+                {language === 'TH'
+                  ? isFullscreenMode ? 'ย่อจอ' : 'เต็มจอ (FULLSCREEN)'
+                  : language === 'KO'
+                  ? isFullscreenMode ? '화면 축소' : '전체 화면 (FULLSCREEN)'
+                  : 'FULLSCREEN'}
+              </span>
             </button>
           )}
 
@@ -956,16 +968,16 @@ export const TvDashboardView: React.FC<TvDashboardViewProps> = ({
             <span className="text-slate-400 font-bold uppercase hidden md:inline mr-0.5 text-[10px] sm:text-xs">
               {t.tv.signalStandard || 'SIGNAL STANDARD:'}
             </span>
-            <span className="liquid-pill px-2.5 py-0.5 bg-emerald-500/80 text-slate-950 font-black text-[10px] sm:text-xs whitespace-nowrap shadow-[0_0_8px_rgba(16,185,129,0.5)]" title="Normal: < 70%">
+            <span className="liquid-pill px-2.5 py-0.5 bg-emerald-500/80 text-slate-950 font-black text-[10px] sm:text-xs whitespace-nowrap shadow-[0_0_8px_rgba(16,185,129,0.5)]" title={language === 'TH' ? 'ปกติ: < 70%' : language === 'KO' ? '정상: < 70%' : 'Normal: < 70%'}>
               {t.tv.normal || 'Normal'}
             </span>
-            <span className="liquid-pill px-2.5 py-0.5 bg-amber-400/90 text-slate-950 font-black text-[10px] sm:text-xs whitespace-nowrap shadow-[0_0_8px_rgba(245,158,11,0.5)]" title="Warning: 70% - 84%">
+            <span className="liquid-pill px-2.5 py-0.5 bg-amber-400/90 text-slate-950 font-black text-[10px] sm:text-xs whitespace-nowrap shadow-[0_0_8px_rgba(245,158,11,0.5)]" title={language === 'TH' ? 'เฝ้าระวัง: 70% - 84%' : language === 'KO' ? '경고: 70% - 84%' : 'Warning: 70% - 84%'}>
               {t.tv.warning || 'Warning'}
             </span>
-            <span className="liquid-pill px-2.5 py-0.5 bg-orange-500/90 text-white font-black text-[10px] sm:text-xs whitespace-nowrap shadow-[0_0_8px_rgba(249,115,22,0.5)]" title="Prepare: 85% - 99%">
+            <span className="liquid-pill px-2.5 py-0.5 bg-orange-500/90 text-white font-black text-[10px] sm:text-xs whitespace-nowrap shadow-[0_0_8px_rgba(249,115,22,0.5)]" title={language === 'TH' ? 'เตรียมเปลี่ยน: 85% - 99%' : language === 'KO' ? '준비: 85% - 99%' : 'Prepare: 85% - 99%'}>
               {t.tv.prepare || 'Prepare'}
             </span>
-            <span className="liquid-pill px-2.5 py-0.5 bg-rose-600/90 text-white font-black text-[10px] sm:text-xs whitespace-nowrap shadow-[0_0_8px_rgba(225,29,72,0.5)]" title="Over Life: >= 100%">
+            <span className="liquid-pill px-2.5 py-0.5 bg-rose-600/90 text-white font-black text-[10px] sm:text-xs whitespace-nowrap shadow-[0_0_8px_rgba(225,29,72,0.5)]" title={language === 'TH' ? 'เกินอายุ: >= 100%' : language === 'KO' ? '수명 초과: >= 100%' : 'Over Life: >= 100%'}>
               {t.tv.overLife || 'Over Life'}
             </span>
           </div>
@@ -973,7 +985,16 @@ export const TvDashboardView: React.FC<TvDashboardViewProps> = ({
           {/* Auto Width Button & Detailed/Compact Layout Toggle */}
           <div className="flex items-center gap-2">
             {/* Detailed / Compact Stage Layout Toggle Switch */}
-            <div className="flex items-center bg-black/40 border border-white/10 rounded-full p-1 shadow-inner" title="Switch Display Mode (Detailed vs. Compact)">
+            <div
+              className="flex items-center bg-black/40 border border-white/10 rounded-full p-1 shadow-inner"
+              title={
+                language === 'TH'
+                  ? 'สลับโหมดการแสดงผล (Detailed / Compact)'
+                  : language === 'KO'
+                  ? '표시 모드 전환 (Detailed / Compact)'
+                  : 'Switch Display Mode (Detailed vs. Compact)'
+              }
+            >
               <button
                 type="button"
                 onClick={() => {
@@ -1012,7 +1033,7 @@ export const TvDashboardView: React.FC<TvDashboardViewProps> = ({
                 localStorage.setItem('findie_tv_col_widths_v7_lg', JSON.stringify(DEFAULT_TV_COL_WIDTHS));
               }}
               className="liquid-pill px-3 py-1 text-[10.5px] sm:text-xs font-bold text-slate-200 hover:text-white border border-white/15 bg-white/[0.06] hover:bg-white/[0.12] ios-spring cursor-pointer whitespace-nowrap shadow-sm active:scale-95"
-              title="Reset Columns"
+              title={language === 'TH' ? 'รีเซ็ตความกว้างคอลัมน์' : language === 'KO' ? '열 너비 초기화' : 'Reset Columns'}
             >
               {t.tv.autoWidth || 'Auto Width'}
             </button>
@@ -1097,7 +1118,7 @@ export const TvDashboardView: React.FC<TvDashboardViewProps> = ({
                 <div 
                   className="absolute right-0 top-0 bottom-0 w-3 cursor-col-resize hover:bg-cyan-400/40 z-20" 
                   onMouseDown={(e) => handleResizeStart(e, 'stage')} 
-                  title="Drag to resize column"
+                  title={language === 'TH' ? 'ลากเพื่อปรับความกว้างคอลัมน์' : language === 'KO' ? '드래그하여 열 너비 조정' : 'Drag to resize column'}
                 />
               </div>
 
@@ -1110,7 +1131,7 @@ export const TvDashboardView: React.FC<TvDashboardViewProps> = ({
                 <div 
                   className="absolute right-0 top-0 bottom-0 w-3 cursor-col-resize hover:bg-cyan-400/40 z-20" 
                   onMouseDown={(e) => handleResizeStart(e, 'replacement')} 
-                  title="Drag to resize column"
+                  title={language === 'TH' ? 'ลากเพื่อปรับความกว้างคอลัมน์' : language === 'KO' ? '드래그하여 열 너비 조정' : 'Drag to resize column'}
                 />
               </div>
 
@@ -1123,7 +1144,7 @@ export const TvDashboardView: React.FC<TvDashboardViewProps> = ({
                 <div 
                   className="absolute right-0 top-0 bottom-0 w-3 cursor-col-resize hover:bg-cyan-400/40 z-20" 
                   onMouseDown={(e) => handleResizeStart(e, 'shot')} 
-                  title="Drag to resize column"
+                  title={language === 'TH' ? 'ลากเพื่อปรับความกว้างคอลัมน์' : language === 'KO' ? '드래그하여 열 너비 조정' : 'Drag to resize column'}
                 />
               </div>
 
@@ -1136,7 +1157,7 @@ export const TvDashboardView: React.FC<TvDashboardViewProps> = ({
                 <div 
                   className="absolute right-0 top-0 bottom-0 w-3 cursor-col-resize hover:bg-cyan-400/40 z-20" 
                   onMouseDown={(e) => handleResizeStart(e, 'progress')} 
-                  title="Drag to resize column"
+                  title={language === 'TH' ? 'ลากเพื่อปรับความกว้างคอลัมน์' : language === 'KO' ? '드래그하여 열 너비 조정' : 'Drag to resize column'}
                 />
               </div>
 
@@ -1149,7 +1170,7 @@ export const TvDashboardView: React.FC<TvDashboardViewProps> = ({
                 <div 
                   className="absolute right-0 top-0 bottom-0 w-3 cursor-col-resize hover:bg-cyan-400/40 z-20" 
                   onMouseDown={(e) => handleResizeStart(e, 'lifetime')} 
-                  title="Drag to resize column"
+                  title={language === 'TH' ? 'ลากเพื่อปรับความกว้างคอลัมน์' : language === 'KO' ? '드래그하여 열 너비 조정' : 'Drag to resize column'}
                 />
               </div>
 
@@ -1162,7 +1183,7 @@ export const TvDashboardView: React.FC<TvDashboardViewProps> = ({
                 <div 
                   className="absolute right-0 top-0 bottom-0 w-3 cursor-col-resize hover:bg-cyan-400/40 z-20" 
                   onMouseDown={(e) => handleResizeStart(e, 'installQty')} 
-                  title="Drag to resize column"
+                  title={language === 'TH' ? 'ลากเพื่อปรับความกว้างคอลัมน์' : language === 'KO' ? '드래그하여 열 너비 조정' : 'Drag to resize column'}
                 />
               </div>
 
@@ -1175,7 +1196,7 @@ export const TvDashboardView: React.FC<TvDashboardViewProps> = ({
                 <div 
                   className="absolute right-0 top-0 bottom-0 w-3 cursor-col-resize hover:bg-cyan-400/40 z-20" 
                   onMouseDown={(e) => handleResizeStart(e, 'stockQty')} 
-                  title="Drag to resize column"
+                  title={language === 'TH' ? 'ลากเพื่อปรับความกว้างคอลัมน์' : language === 'KO' ? '드래그하여 열 너비 조정' : 'Drag to resize column'}
                 />
               </div>
 
@@ -1195,7 +1216,11 @@ export const TvDashboardView: React.FC<TvDashboardViewProps> = ({
                 <div className="flex-1 flex items-center justify-center p-8 bg-transparent text-slate-400 font-mono">
                   <div className="text-center space-y-2">
                     <p className="text-base sm:text-lg font-bold text-amber-400 uppercase tracking-wider">
-                      NO TOOLING PARTS CONFIGURED FOR {lineDisplayName}
+                      {language === 'TH'
+                        ? `ยังไม่ได้กำหนดรายการชิ้นส่วนแม่พิมพ์สำหรับ ${lineDisplayName}`
+                        : language === 'KO'
+                        ? `${lineDisplayName}에 설정된 금형 부품이 없습니다`
+                        : `NO TOOLING PARTS CONFIGURED FOR ${lineDisplayName}`}
                     </p>
                     <p className="text-xs text-slate-500">
                       STATUS: {lineData.machineStatus} • SOURCE: {dataSourceLabel}
@@ -1262,7 +1287,13 @@ export const TvDashboardView: React.FC<TvDashboardViewProps> = ({
                     ? 'bg-rose-950/30 text-rose-300/80 hover:text-rose-200 hover:bg-rose-950/50 border border-rose-500/30'
                     : 'bg-white/[0.04] text-slate-200 hover:text-white hover:bg-white/[0.08] border border-white/10'
                 }`}
-                title={`Line ${lineId} (ลำดับที่ ${idx + 1}) - Status: ${status} ${!isEnabledInCycle ? '(ปิดไว้ใน Auto Cycle - คลิกเพื่อดูเฉพาะไลน์)' : '(หมุนเวียนใน Auto Cycle)'}`}
+                title={
+                  language === 'TH'
+                    ? `Line ${lineId} (ลำดับที่ ${idx + 1}) - Status: ${status} ${!isEnabledInCycle ? '(ปิดไว้ใน Auto Cycle - คลิกเพื่อดูเฉพาะไลน์)' : '(หมุนเวียนใน Auto Cycle)'}`
+                    : language === 'KO'
+                    ? `Line ${lineId} (순서 ${idx + 1}) - 상태: ${status} ${!isEnabledInCycle ? '(자동 순환 제외 - 클릭하여 보기)' : '(자동 순환 포함)'}`
+                    : `Line ${lineId} (Order #${idx + 1}) - Status: ${status} ${!isEnabledInCycle ? '(Excluded from Auto Cycle - Click to view)' : '(Included in Auto Cycle)'}`
+                }
               >
                 <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${
                   isSelected 
@@ -1340,9 +1371,19 @@ export const TvDashboardView: React.FC<TvDashboardViewProps> = ({
                       ? 'bg-emerald-950/70 border-emerald-400 text-emerald-300 shadow-[0_0_12px_rgba(16,185,129,0.5)]'
                       : 'bg-white/[0.05] hover:bg-white/[0.1] border-white/15 text-slate-200 hover:text-white'
                   }`}
-                  title={isAutoCycleActive 
-                    ? `หมุนเวียนตามลำดับ: ${sequenceStr} | ถัดไป: ${nextLineLabel} ใน ${countdown} วินาที` 
-                    : `เปิดการหมุนเวียนอัตโนมัติ (ตามลำดับ: ${sequenceStr})`}
+                  title={
+                    isAutoCycleActive
+                      ? language === 'TH'
+                        ? `หมุนเวียนตามลำดับ: ${sequenceStr} | ถัดไป: ${nextLineLabel} ใน ${countdown} วินาที`
+                        : language === 'KO'
+                        ? `순환 순서: ${sequenceStr} | 다음: ${nextLineLabel} (${countdown}초 후)`
+                        : `Cycling order: ${sequenceStr} | Next: ${nextLineLabel} in ${countdown}s`
+                      : language === 'TH'
+                      ? `เปิดการหมุนเวียนอัตโนมัติ (ตามลำดับ: ${sequenceStr})`
+                      : language === 'KO'
+                      ? `자동 순환 시작 (순서: ${sequenceStr})`
+                      : `Start Auto Cycle (Order: ${sequenceStr})`
+                  }
                 >
                   {isAutoCycleActive ? (
                     <>
@@ -1386,7 +1427,12 @@ export const TvDashboardView: React.FC<TvDashboardViewProps> = ({
             <div className="border-b border-white/10 pb-3">
               <span className="text-xs text-cyan-400 font-bold tracking-widest uppercase flex items-center gap-1.5">
                 <span className="w-2 h-2 rounded-full bg-cyan-400 shadow-[0_0_6px_rgba(6,182,212,0.8)]"></span>
-                {lineDisplayName} • STAGE SPECIFICATIONS
+                {lineDisplayName} •{' '}
+                {language === 'TH'
+                  ? 'รายละเอียดสเปคชิ้นส่วน (STAGE SPECIFICATIONS)'
+                  : language === 'KO'
+                  ? '스테이지 상세 사양 (STAGE SPECIFICATIONS)'
+                  : 'STAGE SPECIFICATIONS'}
               </span>
               <h3 className="text-xl font-black text-white mt-1.5">
                 {selectedModalItem.stagePunchDie || selectedModalItem.partName}
@@ -1395,31 +1441,31 @@ export const TvDashboardView: React.FC<TvDashboardViewProps> = ({
 
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
               <div className="liquid-glass-card p-3 rounded-2xl border border-white/10">
-                <div className="text-slate-400 text-[10px] font-bold uppercase tracking-wider">REPLACEMENT COUNT</div>
+                <div className="text-slate-400 text-[10px] font-bold uppercase tracking-wider">{t.tv.replacementCount}</div>
                 <div className="text-base font-black text-white mt-1 tabular-nums">
                   {selectedModalItem.lifeLimit > 0 ? formatShots(selectedModalItem.lifeLimit) : '-'}
                 </div>
               </div>
 
               <div className="liquid-glass-card p-3 rounded-2xl border border-white/10">
-                <div className="text-slate-400 text-[10px] font-bold uppercase tracking-wider">SHOT COUNT</div>
+                <div className="text-slate-400 text-[10px] font-bold uppercase tracking-wider">{t.tv.shotCount}</div>
                 <div className="text-base font-black text-cyan-300 mt-1 tabular-nums">
                   {formatShots(selectedModalItem.usedShot !== undefined ? selectedModalItem.usedShot : selectedModalItem.currentShot)}
                 </div>
               </div>
 
               <div className="liquid-glass-card p-3 rounded-2xl border border-white/10">
-                <div className="text-slate-400 text-[10px] font-bold uppercase tracking-wider">PROGRESS</div>
+                <div className="text-slate-400 text-[10px] font-bold uppercase tracking-wider">{t.tv.progress}</div>
                 <div className="text-base font-black text-amber-300 mt-1 tabular-nums">
                   {selectedModalItem.usagePercent}%
                 </div>
               </div>
 
               <div className="liquid-glass-card p-3 rounded-2xl border border-white/10">
-                <div className="text-slate-400 text-[10px] font-bold uppercase tracking-wider">LIFE TIME (DAYS)</div>
+                <div className="text-slate-400 text-[10px] font-bold uppercase tracking-wider">{t.tv.lifeTime}</div>
                 <div className="text-base font-black text-white mt-1">
                   {selectedModalItem.daysRemainingForecast !== undefined && selectedModalItem.daysRemainingForecast > 0
-                    ? `${selectedModalItem.daysRemainingForecast} Days`
+                    ? `${selectedModalItem.daysRemainingForecast} ${language === 'TH' ? 'วัน' : language === 'KO' ? '일' : 'Days'}`
                     : selectedModalItem.lifeLimit <= 0
                     ? 'STANDARD NOT SET'
                     : 'RATE UNSET'}
@@ -1427,19 +1473,19 @@ export const TvDashboardView: React.FC<TvDashboardViewProps> = ({
               </div>
 
               <div className="liquid-glass-card p-3 rounded-2xl border border-white/10">
-                <div className="text-slate-400 text-[10px] font-bold uppercase tracking-wider">INSTALL QTY.</div>
+                <div className="text-slate-400 text-[10px] font-bold uppercase tracking-wider">{t.tv.installQty}</div>
                 <div className="text-base font-black text-white mt-1 tabular-nums">
-                  {selectedModalItem.installQty > 0 ? `${selectedModalItem.installQty} Pcs` : 'NOT SET'}
+                  {selectedModalItem.installQty > 0 ? `${selectedModalItem.installQty} EA` : 'NOT SET'}
                 </div>
               </div>
 
               <div className="liquid-glass-card p-3 rounded-2xl border border-white/10">
-                <div className="text-slate-400 text-[10px] font-bold uppercase tracking-wider">STOCK QTY.</div>
+                <div className="text-slate-400 text-[10px] font-bold uppercase tracking-wider">{t.tv.stockQty}</div>
                 <div className="text-base font-black text-white mt-1 tabular-nums">
                   {selectedModalItem.availableSpare !== undefined
-                    ? `${selectedModalItem.availableSpare} Pcs`
+                    ? `${selectedModalItem.availableSpare} EA`
                     : selectedModalItem.backupQty !== undefined
-                    ? `${selectedModalItem.backupQty} Pcs`
+                    ? `${selectedModalItem.backupQty} EA`
                     : 'NO DATA'}
                 </div>
               </div>
@@ -1451,7 +1497,7 @@ export const TvDashboardView: React.FC<TvDashboardViewProps> = ({
                 onClick={() => setSelectedModalItem(null)}
                 className="liquid-pill px-6 py-2 bg-gradient-to-r from-emerald-400 to-cyan-400 text-slate-950 font-black font-mono text-xs cursor-pointer shadow-[0_0_15px_rgba(6,182,212,0.4)] active:scale-95"
               >
-                CLOSE
+                {language === 'TH' ? 'ปิดหน้าต่าง' : language === 'KO' ? '닫기' : 'CLOSE'}
               </button>
             </div>
           </div>

@@ -1,6 +1,7 @@
 import React from 'react';
 import { PartLiveTrackingItem } from '../../types';
 import { formatShots } from '../../services/calculationService';
+import { useLanguage } from '../../i18n';
 
 interface TvTableRowProps {
   item: PartLiveTrackingItem;
@@ -19,6 +20,11 @@ export const TvTableRow: React.FC<TvTableRowProps> = React.memo(({
   isFullscreen = false,
   layoutMode = 'DETAILED'
 }) => {
+  const { language } = useLanguage();
+  const isTH = language === 'TH';
+  const isKO = language === 'KO';
+  const tr = (th: string, en: string, ko: string) => (isTH ? th : isKO ? ko : en);
+
   const isCompact = layoutMode === 'COMPACT';
   const usedShotVal = item.usedShot !== undefined ? item.usedShot : item.currentShot;
   const availableSpareVal = item.availableSpare !== undefined ? item.availableSpare : item.backupQty;
@@ -37,19 +43,39 @@ export const TvTableRow: React.FC<TvTableRowProps> = React.memo(({
 
   if (item.lifeStatus === 'OVER_LIFE' || percentVal >= 100) {
     orderRequireColor = 'status-orb-gloss bg-rose-600 border border-rose-400/80 shadow-[0_0_14px_rgba(225,29,72,0.85)]';
-    orderRequireTitle = 'Over Life Replace Count - Order Required';
+    orderRequireTitle = tr(
+      'เกินอายุใช้งาน (OVER LIFE) - ต้องสั่งซื้ออะไหล่',
+      'Over Life Replace Count - Order Required',
+      '수명 초과 (OVER LIFE) - 발주 필요'
+    );
   } else if (item.lifeStatus === 'CRITICAL' || isCriticalWear) {
     orderRequireColor = 'status-orb-gloss bg-rose-600 border border-rose-400/80 shadow-[0_0_14px_rgba(225,29,72,0.85)]';
-    orderRequireTitle = 'Critical Replace Count - Order Required';
+    orderRequireTitle = tr(
+      'ระดับวิกฤต (CRITICAL) - ต้องสั่งซื้ออะไหล่',
+      'Critical Replace Count - Order Required',
+      '위험 수준 (CRITICAL) - 발주 필요'
+    );
   } else if (item.lifeStatus === 'PREPARE') {
     orderRequireColor = 'status-orb-gloss bg-amber-500 border border-amber-300/80 shadow-[0_0_14px_rgba(245,158,11,0.85)]';
-    orderRequireTitle = 'Prepare Replace Count - Order Required';
+    orderRequireTitle = tr(
+      'เตรียมเปลี่ยน (PREPARE) - ต้องสั่งซื้ออะไหล่',
+      'Prepare Replace Count - Order Required',
+      '교체 준비 (PREPARE) - 발주 필요'
+    );
   } else if (item.lifeStatus === 'WARNING') {
     orderRequireColor = 'status-orb-gloss bg-yellow-400 border border-yellow-200/80 shadow-[0_0_14px_rgba(250,204,21,0.85)]';
-    orderRequireTitle = 'Warning Replace Count - Order Required';
+    orderRequireTitle = tr(
+      'เฝ้าระวัง (WARNING) - ใกล้ครบกำหนดเปลี่ยน',
+      'Warning Replace Count - Order Required',
+      '경고 수준 (WARNING) - 발주 필요'
+    );
   } else if (isLowStock || isOrderFlagged) {
     orderRequireColor = 'status-orb-gloss bg-orange-500 border border-orange-300/80 shadow-[0_0_14px_rgba(249,115,22,0.85)]';
-    orderRequireTitle = 'Low Stock - Order Required';
+    orderRequireTitle = tr(
+      'สต็อกต่ำ (Low Stock) - ต้องสั่งซื้อเพิ่ม',
+      'Low Stock - Order Required',
+      '재고 부족 (Low Stock) - 발주 필요'
+    );
   }
 
   const needsOrder = !!orderRequireColor;
@@ -206,7 +232,7 @@ export const TvTableRow: React.FC<TvTableRowProps> = React.memo(({
             </span>
             {item.totalStockQty !== undefined && item.totalStockQty !== (item.lineStockQty ?? availableSpareVal) && (
               <span className={`${isCompact ? 'text-[9px]' : 'text-[10px] sm:text-[11px] md:text-[12px]'} text-slate-400 font-bold mt-0.5 font-sans`}>
-                (รวม: {item.totalStockQty})
+                ({tr('รวม', 'Total', '합계')}: {item.totalStockQty})
               </span>
             )}
           </div>

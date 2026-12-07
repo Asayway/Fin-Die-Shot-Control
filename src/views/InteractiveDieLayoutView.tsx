@@ -47,7 +47,8 @@ import {
   Save,
   Radio,
   Package,
-  CheckSquare
+  CheckSquare,
+  BookOpen
 } from 'lucide-react';
 import {
   ProductionLineId,
@@ -307,11 +308,13 @@ const savePinOverrides = (lineId: ProductionLineId, overrides: Record<string, Pa
 interface InteractiveDieLayoutViewProps {
   initialLineId?: ProductionLineId;
   showLineSelector?: boolean;
+  onOpenGuide?: () => void;
 }
 
 export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> = ({
   initialLineId = 'E1',
-  showLineSelector = true
+  showLineSelector = true,
+  onOpenGuide
 }) => {
   const { language } = useLanguage();
   const isTH = language === 'TH';
@@ -331,40 +334,28 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
 
   // View Mode: 'DIE_LAYOUT' (Single unified Stage Summary & 2D Pin Control) | 'MASTER_HISTORY'
   const [viewMode, setViewMode] = useState<'DIE_LAYOUT' | 'MASTER_HISTORY'>('DIE_LAYOUT');
-  
-  // Toolroom Secure PIN Modal States
-  // Removed per user request
-  
+
   // Per-Stage Accordion Expand/Collapse Map (user can expand/collapse any stage freely)
   const [expandedStages, setExpandedStages] = useState<Record<string, boolean>>({});
   const lineInitializedRef = useRef<string>('');
 
-  // Operator Action Modal State (Supporting Live Machine Sync + Manual Input + Flexible Details)
-  const [selectedPin, setSelectedPin] = useState<DiePinItem | null>(null);
-
-  // Multi-Select Batch Replacement States
-  const [multiSelectMode, setMultiSelectMode] = useState<boolean>(false);
+  // Unified Always-On Multi-Select Replacement States (works seamlessly for 1 or N pins)
   const [selectedPinIds, setSelectedPinIds] = useState<string[]>([]);
   const [isBatchModalOpen, setIsBatchModalOpen] = useState<boolean>(false);
   const [batchActionType, setBatchActionType] = useState<PinActionType>('REPLACE_NEW');
   const [batchTechnician, setBatchTechnician] = useState<string>('');
   const [batchLotNumber, setBatchLotNumber] = useState<string>('');
   const [batchRemarks, setBatchRemarks] = useState<string>('');
-  const [batchPhotoUrl, setBatchPhotoUrl] = useState<string | null>(null);
   const [batchActionDateTime, setBatchActionDateTime] = useState<string>(() => getLocalDateTimeInputValue());
+  const [showLinkedHistoryInModal, setShowLinkedHistoryInModal] = useState<boolean>(false);
 
-  const [actionType, setActionType] = useState<PinActionType>('REPLACE_NEW');
   const [shotInputMode, setShotInputMode] = useState<'LIVE' | 'MANUAL'>('LIVE');
   const [liveMachineShotValue, setLiveMachineShotValue] = useState<number>(0);
   const [machineShotInput, setMachineShotInput] = useState<number>(0);
   const [manualUsedShotOverride, setManualUsedShotOverride] = useState<boolean>(false);
   const [usedShotInput, setUsedShotInput] = useState<number>(0);
   const [changedQtyInput, setChangedQtyInput] = useState<number>(1);
-  const [partLotNumber, setPartLotNumber] = useState<string>('');
   const [partSerialNumber, setPartSerialNumber] = useState<string>('');
-  const [technicianName, setTechnicianName] = useState<string>('');
-  const [actionDateTime, setActionDateTime] = useState<string>(() => getLocalDateTimeInputValue());
-  const [remarks, setRemarks] = useState<string>('');
   const [regrindDepthMm, setRegrindDepthMm] = useState<number>(0.25);
   const [shimThicknessMm, setShimThicknessMm] = useState<number>(0.20);
   const [damagePhotoUrl, setDamagePhotoUrl] = useState<string | null>(null);
@@ -401,7 +392,14 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
   // Image compression helper: converts uploaded/captured photo to optimized Base64
   const processImageFile = (file: File) => {
     if (!file.type.startsWith('image/')) {
-      setFeedback({ type: 'error', message: 'กรุณาเลือกไฟล์รูปภาพเท่านั้น (JPEG, PNG, WEBP)' });
+      setFeedback({
+        type: 'error',
+        message: isTH
+          ? 'กรุณาเลือกไฟล์รูปภาพเท่านั้น (JPEG, PNG, WEBP)'
+          : isKO
+          ? '이미지 파일만 선택해주세요 (JPEG, PNG, WEBP)'
+          : 'Please select an image file only (JPEG, PNG, WEBP)'
+      });
       return;
     }
     setIsCompressingPhoto(true);
@@ -434,7 +432,14 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
           const compressedDataUrl = canvas.toDataURL('image/jpeg', 0.72);
           setDamagePhotoUrl(compressedDataUrl);
           setIsCompressingPhoto(false);
-          setFeedback({ type: 'success', message: 'แนบรูปภาพหลักฐานความเสียหายสำเร็จ' });
+          setFeedback({
+            type: 'success',
+            message: isTH
+              ? 'แนบรูปภาพหลักฐานความเสียหายสำเร็จ'
+              : isKO
+              ? '파손 증빙 사진이 첨부되었습니다'
+              : 'Evidence photo attached successfully'
+          });
           setTimeout(() => setFeedback(null), 2500);
         } else {
           setDamagePhotoUrl(e.target?.result as string);
@@ -443,7 +448,14 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
       };
       img.onerror = () => {
         setIsCompressingPhoto(false);
-        setFeedback({ type: 'error', message: 'ไม่สามารถโหลดรูปภาพได้' });
+        setFeedback({
+          type: 'error',
+          message: isTH
+            ? 'ไม่สามารถโหลดรูปภาพได้'
+            : isKO
+            ? '이미지를 불러올 수 없습니다'
+            : 'Unable to load image'
+        });
       };
       img.src = e.target?.result as string;
     };
@@ -480,10 +492,10 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
   useEffect(() => {
     shotInputModeRef.current = shotInputMode;
   }, [shotInputMode]);
-  const selectedPinRef = useRef<DiePinItem | null>(null);
+  const isBatchModalOpenRef = useRef<boolean>(false);
   useEffect(() => {
-    selectedPinRef.current = selectedPin;
-  }, [selectedPin]);
+    isBatchModalOpenRef.current = isBatchModalOpen;
+  }, [isBatchModalOpen]);
 
   // Active Line Stage Configurations
   const activeStageConfigs = useMemo(() => {
@@ -499,7 +511,7 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
     setLiveMachineShotValue(machineShot);
 
     // Sync live machine shot into open modal if LIVE mode is active
-    if (selectedPinRef.current && shotInputModeRef.current === 'LIVE') {
+    if (isBatchModalOpenRef.current && shotInputModeRef.current === 'LIVE') {
       setMachineShotInput(machineShot);
     }
 
@@ -564,14 +576,6 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
 
     setPins(merged);
 
-    // Keep open modal pin metrics synced on background updates without wiping form fields
-    if (selectedPinRef.current) {
-      const updatedSelected = merged.find(p => p.id === selectedPinRef.current?.id);
-      if (updatedSelected) {
-        setSelectedPin(updatedSelected);
-      }
-    }
-
     // ONLY initialize accordion expand/collapse when line changes, NEVER on background live pulses
     if (isLineChange || lineInitializedRef.current !== selectedLineId) {
       lineInitializedRef.current = selectedLineId;
@@ -581,6 +585,10 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
         initialExpanded[stage.stageId] = true;
       });
       setExpandedStages(initialExpanded);
+      if (isLineChange) {
+        setSelectedPinIds([]);
+        setIsBatchModalOpen(false);
+      }
     }
   };
 
@@ -593,45 +601,41 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
     return () => unsub();
   }, [selectedLineId]);
 
-  // Initialize modal form fields ONLY when opening a pin (tracked by pin ID, not background refresh)
-  const openedPinIdRef = useRef<string | null>(null);
-  useEffect(() => {
-    if (!selectedPin) {
-      openedPinIdRef.current = null;
-      return;
-    }
-    if (openedPinIdRef.current === selectedPin.id) {
-      return; // Avoid resetting form inputs during background live shot updates
-    }
-    openedPinIdRef.current = selectedPin.id;
+  const selectedPinsList = useMemo(() => {
+    return pins.filter(p => selectedPinIds.includes(p.id));
+  }, [pins, selectedPinIds]);
 
+  const openUnifiedReplacementModal = () => {
+    if (selectedPinIds.length === 0) return;
     const lineMonitoring = storageService.getLineMonitoring(selectedLineId);
     const liveMachineShot = lineMonitoring?.machineShotTotal || 0;
+    const firstPin = pins.find(p => selectedPinIds.includes(p.id));
+
     setLiveMachineShotValue(liveMachineShot);
     setShotInputMode('LIVE');
     setMachineShotInput(liveMachineShot);
     setManualUsedShotOverride(false);
-    setUsedShotInput(Math.max(0, liveMachineShot - selectedPin.lastReplacementShot));
+    setUsedShotInput(firstPin ? Math.max(0, liveMachineShot - firstPin.lastReplacementShot) : 0);
     setChangedQtyInput(1);
-    setPartLotNumber('');
+    setBatchActionType('REPLACE_NEW');
+    setBatchTechnician('');
+    setBatchLotNumber('');
     setPartSerialNumber('');
-
-    setTechnicianName('');
-
-    setActionType('REPLACE_NEW');
-    setRemarks('');
-    setActionDateTime(getLocalDateTimeInputValue());
+    setBatchRemarks('');
+    setBatchActionDateTime(getLocalDateTimeInputValue());
     setRegrindDepthMm(0.25);
     setShimThicknessMm(0.20);
     setDamagePhotoUrl(null);
     setIsCompressingPhoto(false);
+    setShowLinkedHistoryInModal(false);
     setHistoryModalSearch('');
     setHistoryModalScope('PIN');
     setHistoryModalActionFilter('ALL');
     setEditingHistoryId(null);
     setEditHistoryDraft(null);
     setConfirmDeleteHistoryId(null);
-  }, [selectedPin, selectedLineId]);
+    setIsBatchModalOpen(true);
+  };
 
   // When a stage is selected for swap, populate fields and set latest machine shot
   useEffect(() => {
@@ -818,7 +822,9 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
           pinCode: rep.position || 'ALL',
           partName: rep.partName,
           actionType: mappedAction,
-          actionLabelTh: rep.fullSetOrPartial === 'FULL_SET' ? 'เปลี่ยนอะไหล่ยก Stage (Full Set)' : 'เปลี่ยนอะไหล่ (Replacement)',
+          actionLabelTh: rep.fullSetOrPartial === 'FULL_SET'
+            ? (isTH ? 'เปลี่ยนอะไหล่ยก Stage (Full Set)' : isKO ? '스테이지 전체 교체 (Full Set)' : 'Full Stage Replacement')
+            : getLocalizedActionLabel(mappedAction, language),
           machineShot: rep.machineShotAtReplacement || 0,
           pinShot: rep.removedPartUsedShot || 0,
           technician: rep.changedBy || rep.technicianName || '-',
@@ -868,21 +874,26 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
     });
   }, [allUnifiedHistoryLogs, historyLineFilter, historyStageFilter, historyActionFilter, historySearch, historyStartDate, historyEndDate]);
 
-  // Linked history for the currently opened Pin Modal (supports Pin-level or Stage-level inspection)
+  // Linked history for currently selected pin(s) in Unified Popup (supports Pin-level or Stage-level inspection)
   const selectedPinLinkedLogs = useMemo(() => {
-    if (!selectedPin) return [];
+    if (selectedPinsList.length === 0) return [];
+    const selectedStageIds = new Set(selectedPinsList.map(p => p.stageId));
+    const selectedStageNames = new Set(selectedPinsList.map(p => p.stageName.toLowerCase()));
+    const selectedPartCodes = new Set(selectedPinsList.map(p => p.partCode));
+
     const baseLogs = allUnifiedHistoryLogs.filter(log => {
       if (log.lineId !== selectedLineId) return false;
       const sameStage =
-        log.stageId === selectedPin.stageId ||
-        (log.stageName && log.stageName.toLowerCase() === selectedPin.stageName.toLowerCase()) ||
-        (log.partCode && log.partCode === selectedPin.partCode);
+        selectedStageIds.has(log.stageId) ||
+        (log.stageName && selectedStageNames.has(log.stageName.toLowerCase())) ||
+        (log.partCode && selectedPartCodes.has(log.partCode));
       if (!sameStage) return false;
       if (historyModalScope === 'STAGE') return true;
-      return (
-        log.pinCode === selectedPin.pinCode ||
-        log.pinCode === 'ALL' ||
-        log.pinCode.includes(`No. ${selectedPin.seqNo} `)
+      return selectedPinsList.some(
+        p =>
+          log.pinCode === p.pinCode ||
+          log.pinCode === 'ALL' ||
+          log.pinCode.includes(`No. ${p.seqNo} `)
       );
     });
 
@@ -897,37 +908,57 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
         (log.pinCode && log.pinCode.toLowerCase().includes(q));
       return matchAction && matchQ;
     });
-  }, [selectedPin, selectedLineId, allUnifiedHistoryLogs, historyModalScope, historyModalActionFilter, historyModalSearch]);
+  }, [selectedPinsList, selectedLineId, allUnifiedHistoryLogs, historyModalScope, historyModalActionFilter, historyModalSearch]);
 
-  // Handle pin click
+  // Always-On Multi-Select Pin Click (click 1 or multiple pins freely)
   const handlePinClick = (pin: DiePinItem) => {
-    if (multiSelectMode) {
-      setSelectedPinIds(prev => 
-        prev.includes(pin.id) ? prev.filter(id => id !== pin.id) : [...prev, pin.id]
-      );
-    } else {
-      setSelectedPin(pin);
-    }
+    setSelectedPinIds(prev =>
+      prev.includes(pin.id) ? prev.filter(id => id !== pin.id) : [...prev, pin.id]
+    );
   };
 
-  // Handle batch replacement execution for multi-selected pins
-  const handleExecuteBatchReplacement = () => {
+  // Unified Replacement Execution for 1 or Multiple Selected Pins
+  const handleExecuteBatchReplacement = (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
     if (selectedPinIds.length === 0) return;
+
     const trimmedTech = batchTechnician.trim();
     if (!trimmedTech) {
       setFeedback({
         type: 'error',
-        message: 'กรุณากรอกชื่อช่างซ่อม / ผู้บันทึก (Technician Name is required)'
+        message: isTH
+          ? 'กรุณากรอกชื่อช่างซ่อม / ผู้บันทึก'
+          : isKO
+          ? '작업자 이름을 입력해주세요'
+          : 'Technician name is required'
       });
       return;
     }
 
+    if (Number.isNaN(machineShotInput) || machineShotInput < 0) {
+      setFeedback({
+        type: 'error',
+        message: isTH
+          ? 'กรุณาระบุเลขมิเตอร์ช็อตเครื่องให้ถูกต้อง (0 ขึ้นไป)'
+          : isKO
+          ? '올바른 설비 타수를 입력하세요 (0 이상)'
+          : 'Please enter a valid machine shot count (0 or higher)'
+      });
+      return;
+    }
+
+    try {
+      localStorage.setItem(LAST_TECHNICIAN_STORAGE_KEY, trimmedTech);
+    } catch (_) {}
+
     const currentPins = pins;
     const lineMonitoring = storageService.getLineMonitoring(selectedLineId);
-    const currentMachineShot = Math.max(0, Number(lineMonitoring?.machineShotTotal ?? liveMachineShotValue ?? 0) || 0);
-    const selectedPinsList = currentPins.filter(p => selectedPinIds.includes(p.id));
-    if (selectedPinsList.length === 0) return;
+    const currentMachineShot = Math.max(0, Number(machineShotInput) || 0);
+    const chosenPinsList = currentPins.filter(p => selectedPinIds.includes(p.id));
+    if (chosenPinsList.length === 0) return;
 
+    const isSinglePin = chosenPinsList.length === 1;
+    const singlePinQty = Math.max(1, Number(changedQtyInput) || 1);
     const stocks = storageService.getSpareStocks();
     const partMasters = storageService.getPartMasters();
     const formattedDateTime = batchActionDateTime.replace('T', ' ');
@@ -955,18 +986,7 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
       return matchedPm?.partCode || pin.partCode;
     };
 
-    const actionLabelTh =
-      batchActionType === 'REPLACE_NEW'
-        ? 'เปลี่ยนอะไหล่ใหม่ (Replace New)'
-        : batchActionType === 'INSTALL_REGROUND'
-        ? 'ใส่อะไหล่เจียรแล้ว (Install Re-ground)'
-        : batchActionType === 'REGRIND'
-        ? 'ส่งเจียรลับคม (Regrind)'
-        : batchActionType === 'BROKEN'
-        ? 'แจ้งชำรุด / แตกหัก (Broken Alert)'
-        : batchActionType === 'INSPECT_ADJUST'
-        ? 'ปรับตั้ง / ทำความสะอาด / ตรวจสอบ (Inspect)'
-        : 'บันทึกประวัติย้อนหลัง (Retroactive Log)';
+    const actionLabelTh = getLocalizedActionLabel(batchActionType, language);
 
     // Group pins by (stageId + resolvedStockCode) to record replacements and deduct stock accurately
     const linkedReplacementMap = new Map<string, string>();
@@ -974,17 +994,19 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
       batchActionType === 'REPLACE_NEW' ||
       batchActionType === 'INSTALL_REGROUND' ||
       batchActionType === 'REGRIND' ||
-      batchActionType === 'BROKEN'
+      batchActionType === 'BROKEN' ||
+      batchActionType === 'RETROACTIVE_LOG'
     ) {
       const repTypeMap: Record<string, any> = {
         REPLACE_NEW: 'PARTIAL REPLACEMENT',
         INSTALL_REGROUND: 'RE-GROUND PART',
         REGRIND: 'RE-GROUND PART',
-        BROKEN: 'EMERGENCY REPLACEMENT'
+        BROKEN: 'EMERGENCY REPLACEMENT',
+        RETROACTIVE_LOG: 'PARTIAL REPLACEMENT'
       };
 
       const grouped = new Map<string, { pins: DiePinItem[]; stockCode: string }>();
-      selectedPinsList.forEach(pin => {
+      chosenPinsList.forEach(pin => {
         const stockCode = resolvePinStockCode(pin);
         const key = `${pin.stageId}__${stockCode}`;
         const existing = grouped.get(key);
@@ -997,10 +1019,14 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
 
       grouped.forEach(({ pins: groupPins, stockCode }, key) => {
         const firstPin = groupPins[0];
-        const avgUsedShot = Math.round(
-          groupPins.reduce((sum, p) => sum + Math.max(0, currentMachineShot - p.lastReplacementShot), 0) /
-            groupPins.length
-        );
+        const avgUsedShot =
+          isSinglePin && manualUsedShotOverride
+            ? Math.max(0, Number(usedShotInput) || 0)
+            : Math.round(
+                groupPins.reduce((sum, p) => sum + Math.max(0, currentMachineShot - p.lastReplacementShot), 0) /
+                  groupPins.length
+              );
+        const totalGroupQty = isSinglePin ? singlePinQty : groupPins.length;
         const positionsStr = groupPins.map(p => p.pinCode).join(', ');
         try {
           const repRes = storageService.recordReplacement({
@@ -1013,31 +1039,36 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
             replacementType: repTypeMap[batchActionType] || 'PARTIAL REPLACEMENT',
             fullSetOrPartial: 'PARTIAL',
             installedQuantity: groupPins.length,
-            changedQuantity: groupPins.length,
+            changedQuantity: totalGroupQty,
             machineShotAtReplacement: currentMachineShot,
             removedPartUsedShot: avgUsedShot,
             removedPartRegrindCount: firstPin.regrindCount,
             newPartLotNumber: batchLotNumber.trim() || undefined,
+            newPartSerialNumber: partSerialNumber.trim() || undefined,
             replacementDateTime: formattedDateTime,
             changedBy: trimmedTech,
-            replacementReason: trimmedRemarks || `Batch ${actionLabelTh} (${groupPins.length} ตำแหน่ง)`,
-            evidenceAttachment: batchPhotoUrl || undefined,
+            replacementReason:
+              trimmedRemarks ||
+              `${actionLabelTh} (${isTH ? `${groupPins.length} ตำแหน่ง` : isKO ? `${groupPins.length}개 위치` : `${groupPins.length} pos`})`,
+            evidenceAttachment: damagePhotoUrl || undefined,
             approvalStatus: 'COMPLETED',
             skipStageShotReset: true,
             skipStockDeduction: !autoDeduct,
-            shotCaptureMode: 'LIVE_PLC',
+            shotCaptureMode: shotInputMode === 'LIVE' ? 'LIVE_PLC' : 'MANUAL',
+            isRetroactive: batchActionType === 'RETROACTIVE_LOG',
             note: trimmedRemarks || undefined
           });
           if (repRes.success && repRes.record) {
             linkedReplacementMap.set(key, repRes.record.id);
           }
         } catch (err) {
-          console.warn('Batch replacement sync error:', err);
+          console.warn('Unified replacement sync error:', err);
         }
       });
     }
 
     const batchMasterLogs: PinHistoryEntry[] = [];
+    const totalAffectedQty = isSinglePin ? singlePinQty : chosenPinsList.length;
 
     const updatedPins = currentPins.map(pin => {
       if (!selectedPinIds.includes(pin.id)) return pin;
@@ -1045,7 +1076,10 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
       const resolvedCode = resolvePinStockCode(pin);
       const groupKey = `${pin.stageId}__${resolvedCode}`;
       const linkedReplacementId = linkedReplacementMap.get(groupKey);
-      const calculatedUsedShots = Math.max(0, currentMachineShot - pin.lastReplacementShot);
+      const calculatedUsedShots =
+        isSinglePin && manualUsedShotOverride
+          ? Math.max(0, Number(usedShotInput) || 0)
+          : Math.max(0, currentMachineShot - pin.lastReplacementShot);
 
       let nextStatus = pin.status;
       let nextShots = pin.currentShots;
@@ -1054,6 +1088,8 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
       let nextRegrindCount = pin.regrindCount;
       let nextGrindDepth = pin.totalGrindDepthMm;
       let nextShim = pin.shimThicknessMm;
+      let nextLastAction = pin.lastAction;
+      let nextLastTechnician = pin.lastTechnician;
       let linkedRegrindId: string | undefined;
 
       if (batchActionType === 'REPLACE_NEW') {
@@ -1064,19 +1100,25 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
         nextGrindDepth = 0;
         nextShim = 0;
         nextStatus = 'normal';
+        nextLastAction = actionLabelTh;
+        nextLastTechnician = trimmedTech;
       } else if (batchActionType === 'INSTALL_REGROUND') {
         nextShots = 0;
         nextLastReplacementShot = currentMachineShot;
         nextLastReplacementDate = formattedDateTime;
         nextStatus = 'normal';
+        nextLastAction = actionLabelTh;
+        nextLastTechnician = trimmedTech;
       } else if (batchActionType === 'REGRIND') {
         nextRegrindCount = Math.min(pin.regrindCount + 1, pin.maxRegrind);
-        nextGrindDepth = Number((nextGrindDepth + 0.25).toFixed(2));
-        nextShim = Number((nextShim + 0.20).toFixed(2));
+        nextGrindDepth = Number((nextGrindDepth + regrindDepthMm).toFixed(2));
+        nextShim = Number((nextShim + shimThicknessMm).toFixed(2));
         nextShots = 0;
         nextLastReplacementShot = currentMachineShot;
         nextLastReplacementDate = formattedDateTime;
         nextStatus = nextRegrindCount >= pin.maxRegrind ? 'warning' : 'normal';
+        nextLastAction = actionLabelTh;
+        nextLastTechnician = trimmedTech;
         try {
           const ticket = regrindService.receiveFromDieLayout({
             lineId: selectedLineId,
@@ -1086,22 +1128,26 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
             partCode: pin.partCode,
             removedPartRegrindCount: pin.regrindCount,
             defectReason: calculatedUsedShots >= pin.maxShots ? 'NORMAL_WEAR' : 'CHIPPED',
-            notes: trimmedRemarks || `Batch Regrind from 2D Die Layout at Machine Shot ${currentMachineShot}`,
+            notes: trimmedRemarks || `Regrind from 2D Die Layout at Machine Shot ${currentMachineShot}`,
             technicianName: trimmedTech
           });
           linkedRegrindId = ticket?.id;
         } catch (err) {
-          console.warn('Batch regrind ticket error:', err);
+          console.warn('Regrind ticket error:', err);
         }
       } else if (batchActionType === 'BROKEN') {
         nextStatus = 'broken';
         nextShots = calculatedUsedShots;
+        nextLastAction = actionLabelTh;
+        nextLastTechnician = trimmedTech;
       } else if (batchActionType === 'INSPECT_ADJUST') {
         nextStatus = pin.status === 'broken' ? 'broken' : 'normal';
+        nextLastAction = actionLabelTh;
+        nextLastTechnician = trimmedTech;
       }
 
       const historyEntry: PinHistoryEntry = {
-        id: `LOG-BATCH-${pin.id}-${Date.now()}-${Math.random().toString(36).slice(2, 5).toUpperCase()}`,
+        id: `LOG-${pin.id}-${Date.now()}-${Math.random().toString(36).slice(2, 5).toUpperCase()}`,
         dateTime: formattedDateTime,
         lineId: selectedLineId,
         stageId: pin.stageId,
@@ -1114,16 +1160,18 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
         machineShot: currentMachineShot,
         pinShot: calculatedUsedShots,
         technician: trimmedTech,
-        regrindDepthMm: batchActionType === 'REGRIND' ? 0.25 : undefined,
-        shimThicknessMm: batchActionType === 'REGRIND' ? 0.20 : undefined,
-        changedQty: 1,
+        regrindDepthMm: batchActionType === 'REGRIND' ? regrindDepthMm : undefined,
+        shimThicknessMm: batchActionType === 'REGRIND' ? shimThicknessMm : undefined,
+        changedQty: isSinglePin ? singlePinQty : 1,
         lotNumber: batchLotNumber.trim() || undefined,
+        serialNumber: partSerialNumber.trim() || undefined,
         stockDeducted: autoDeduct,
-        shotCaptureMode: 'LIVE_PLC',
+        shotCaptureMode: shotInputMode === 'LIVE' ? 'LIVE_PLC' : 'MANUAL',
+        isRetroactive: batchActionType === 'RETROACTIVE_LOG',
         linkedReplacementId,
         linkedRegrindId,
         remarks: trimmedRemarks || '-',
-        photoUrl: batchPhotoUrl || undefined
+        photoUrl: damagePhotoUrl || undefined
       };
 
       batchMasterLogs.push(historyEntry);
@@ -1137,8 +1185,8 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
         regrindCount: nextRegrindCount,
         totalGrindDepthMm: nextGrindDepth,
         shimThicknessMm: nextShim,
-        lastAction: actionLabelTh,
-        lastTechnician: trimmedTech,
+        lastAction: nextLastAction,
+        lastTechnician: nextLastTechnician,
         historyLogs: [historyEntry, ...(pin.historyLogs || [])]
           .sort((a, b) => String(b.dateTime || '').localeCompare(String(a.dateTime || '')))
           .slice(0, 20)
@@ -1156,15 +1204,24 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
 
     storageService.addAuditLog(
       'REPLACEMENT',
-      `Batch recorded "${batchActionType}" for ${selectedPinsList.length} positions on Line ${selectedLineId}`,
-      `บันทึกรายการ "${actionLabelTh}" พร้อมกัน ${selectedPinsList.length} ตำแหน่ง บน Line ${selectedLineId} โดยช่าง ${trimmedTech}`
+      `Recorded "${batchActionType}" for ${chosenPinsList.length} position(s) on Line ${selectedLineId}`,
+      `บันทึกรายการ "${actionLabelTh}" จำนวน ${chosenPinsList.length} ตำแหน่ง บน Line ${selectedLineId} โดยช่าง ${trimmedTech}`
     );
 
     setIsBatchModalOpen(false);
     setSelectedPinIds([]);
-    setMultiSelectMode(false);
     setFeedback({
-      message: `บันทึกการเปลี่ยน ${selectedPinsList.length} ตำแหน่ง เรียบร้อยแล้ว${autoDeduct ? ` (ตัดสต็อกอัตโนมัติ ${selectedPinsList.length} EA)` : ''}`,
+      message: isTH
+        ? `บันทึกรายการ "${getLocalizedActionLabel(batchActionType, language)}" จำนวน ${chosenPinsList.length} ตำแหน่ง เรียบร้อยแล้ว${
+            autoDeduct ? ` (ตัดสต็อกอัตโนมัติ -${totalAffectedQty} EA)` : ''
+          }`
+        : isKO
+        ? `"${getLocalizedActionLabel(batchActionType, language)}" ${chosenPinsList.length}개 위치 저장 완료${
+            autoDeduct ? ` (재고 -${totalAffectedQty} EA 차감)` : ''
+          }`
+        : `Saved "${getLocalizedActionLabel(batchActionType, language)}" for ${chosenPinsList.length} position(s)${
+            autoDeduct ? ` (-${totalAffectedQty} EA stock deducted)` : ''
+          }`,
       type: 'success'
     });
     setTimeout(() => setFeedback(null), 4000);
@@ -1201,7 +1258,11 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
     if (!swapTechnicianName.trim()) {
       setFeedback({
         type: 'error',
-        message: 'กรุณากรอกชื่อช่างซ่อม / ผู้บันทึก (Technician Name is required)'
+        message: isTH
+          ? 'กรุณากรอกชื่อช่างซ่อม / ผู้บันทึก'
+          : isKO
+          ? '작업자 이름을 입력해주세요'
+          : 'Technician name is required'
       });
       return;
     }
@@ -1209,7 +1270,11 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
     if (Number.isNaN(swapMachineShotInput) || swapMachineShotInput < 0) {
       setFeedback({
         type: 'error',
-        message: 'กรุณาระบุเลขมิเตอร์ช็อตเครื่องให้ถูกต้อง (0 ขึ้นไป)'
+        message: isTH
+          ? 'กรุณาระบุเลขมิเตอร์ช็อตเครื่องให้ถูกต้อง (0 ขึ้นไป)'
+          : isKO
+          ? '올바른 설비 타수를 입력하세요 (0 이상)'
+          : 'Please enter a valid machine shot count (0 or higher)'
       });
       return;
     }
@@ -1228,7 +1293,11 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
     if (stagePins.length === 0) {
       setFeedback({
         type: 'error',
-        message: 'ไม่พบตำแหน่งอะไหล่ใน Stage นี้'
+        message: isTH
+          ? 'ไม่พบตำแหน่งอะไหล่ใน Stage นี้'
+          : isKO
+          ? '이 스테이지에 등록된 부품 위치가 없습니다'
+          : 'No tooling positions found in this stage'
       });
       return;
     }
@@ -1242,7 +1311,11 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
     let linkedRegrindId: string | undefined;
 
     if (swapActionType === 'REPLACE_NEW') {
-      actionLabelTh = 'เปลี่ยนอะไหล่ยก Stage (Full Stage Replacement)';
+      actionLabelTh = isTH
+        ? 'เปลี่ยนอะไหล่ยก Stage (Full Stage Replacement)'
+        : isKO
+        ? '스테이지 전체 교체 (Full Stage Replacement)'
+        : 'Full Stage Replacement';
       try {
         const recordRes = storageService.recordReplacement({
           lineId: selectedLineId,
@@ -1259,7 +1332,13 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
           removedPartUsedShot: avgUsedShots,
           removedPartRegrindCount: 0,
           changedBy: swapTechnicianName.trim(),
-          replacementReason: swapRemarks.trim() || 'เปลี่ยนอะไหล่ใหม่ยกชุด (Full Stage Replacement)',
+          replacementReason:
+            swapRemarks.trim() ||
+            (isTH
+              ? 'เปลี่ยนอะไหล่ใหม่ยกชุด (Full Stage Replacement)'
+              : isKO
+              ? '스테이지 전체 신품 교체 (Full Stage Replacement)'
+              : 'Full Stage New Replacement'),
           replacementDateTime: swapDateTime.replace('T', ' '),
           approvalStatus: 'COMPLETED',
           skipStageShotReset: false,
@@ -1275,7 +1354,11 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
         console.error('Error logging swap stage replacement record:', err);
       }
     } else if (swapActionType === 'REGRIND') {
-      actionLabelTh = `ส่งเจียรยก Stage (-${swapRegrindDepthMm}mm / +Shim ${swapShimThicknessMm}mm)`;
+      actionLabelTh = isTH
+        ? `ส่งเจียรยก Stage (-${swapRegrindDepthMm}mm / +Shim ${swapShimThicknessMm}mm)`
+        : isKO
+        ? `스테이지 일괄 연마 (-${swapRegrindDepthMm}mm / +심 ${swapShimThicknessMm}mm)`
+        : `Full Stage Regrind (-${swapRegrindDepthMm}mm / +Shim ${swapShimThicknessMm}mm)`;
       try {
         const ticket = regrindService.receiveFromDieLayout({
           lineId: selectedLineId,
@@ -1372,270 +1455,15 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
 
     setFeedback({
       type: 'success',
-      message: `บันทึกรายการ "${swapActionType === 'REPLACE_NEW' ? 'เปลี่ยนอะไหล่ยก Stage' : 'ส่งเจียรยก Stage'}" สำหรับ ${selectedStageForSwap.stageName} (${stagePins.length} ตำแหน่ง) สำเร็จ!`
+      message: isTH
+        ? `บันทึกรายการ "${swapActionType === 'REPLACE_NEW' ? 'เปลี่ยนอะไหล่ยก Stage' : 'ส่งเจียรยก Stage'}" สำหรับ ${selectedStageForSwap.stageName} (${stagePins.length} ตำแหน่ง) สำเร็จ!`
+        : isKO
+        ? `${selectedStageForSwap.stageName} (${stagePins.length}개 위치) "${swapActionType === 'REPLACE_NEW' ? '스테이지 전체 교체' : '스테이지 일괄 연마'}" 저장 완료!`
+        : `Saved "${swapActionType === 'REPLACE_NEW' ? 'Full Stage Replacement' : 'Full Stage Regrind'}" for ${selectedStageForSwap.stageName} (${stagePins.length} pos)!`
     });
     setTimeout(() => setFeedback(null), 3500);
 
     setSelectedStageForSwap(null);
-  };
-
-  // Execute Operator Action (Flexible Actions, Live/Manual Shot, Optional Stock Deduct, Bidirectional Sync)
-  const handleSaveAction = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!selectedPin) return;
-
-    if (!technicianName.trim()) {
-      setFeedback({
-        type: 'error',
-        message: 'กรุณากรอกชื่อช่างซ่อม / ผู้บันทึก (Technician Name is required)'
-      });
-      return;
-    }
-
-    if (Number.isNaN(machineShotInput) || machineShotInput < 0) {
-      setFeedback({
-        type: 'error',
-        message: 'กรุณาระบุเลขมิเตอร์ช็อตเครื่องให้ถูกต้อง (0 ขึ้นไป)'
-      });
-      return;
-    }
-
-    try {
-      localStorage.setItem(LAST_TECHNICIAN_STORAGE_KEY, technicianName.trim());
-    } catch (_) {}
-
-    const currentRecordedMachineShot = Math.max(0, Number(machineShotInput) || 0);
-    const calculatedUsedShots = manualUsedShotOverride
-      ? Math.max(0, Number(usedShotInput) || 0)
-      : Math.max(0, currentRecordedMachineShot - selectedPin.lastReplacementShot);
-    const qtyToRecord = Math.max(1, Number(changedQtyInput) || 1);
-    const formattedDateTime = actionDateTime.replace('T', ' ');
-    const historyId = `LOG-${Date.now()}-${Math.random().toString(36).slice(2, 5).toUpperCase()}`;
-
-    let nextStatus: PinStatus = selectedPin.status;
-    let nextShots = selectedPin.currentShots;
-    let nextLastReplacementShot = selectedPin.lastReplacementShot;
-    let nextLastReplacementDate = selectedPin.lastReplacementDate;
-    let nextRegrindCount = selectedPin.regrindCount;
-    let nextGrindDepth = selectedPin.totalGrindDepthMm;
-    let nextShim = selectedPin.shimThicknessMm;
-    let nextLastAction = selectedPin.lastAction;
-    let nextLastTechnician = selectedPin.lastTechnician;
-    let actionLabelTh = '';
-
-    let linkedReplacementId: string | undefined;
-    let linkedRegrindId: string | undefined;
-
-    if (actionType === 'REPLACE_NEW') {
-      nextStatus = 'normal';
-      nextShots = 0;
-      nextLastReplacementShot = currentRecordedMachineShot;
-      nextLastReplacementDate = formattedDateTime;
-      nextRegrindCount = 0;
-      nextGrindDepth = 0;
-      nextShim = 0;
-      actionLabelTh = 'เปลี่ยนอะไหล่ใหม่ (Replace New)';
-      nextLastAction = actionLabelTh;
-      nextLastTechnician = technicianName.trim();
-    } else if (actionType === 'INSTALL_REGROUND') {
-      nextStatus = 'normal';
-      nextShots = 0;
-      nextLastReplacementShot = currentRecordedMachineShot;
-      nextLastReplacementDate = formattedDateTime;
-      actionLabelTh = 'ใส่อะไหล่เจียรแล้ว (Install Re-ground)';
-      nextLastAction = actionLabelTh;
-      nextLastTechnician = technicianName.trim();
-    } else if (actionType === 'REGRIND') {
-      nextRegrindCount = Math.min(selectedPin.regrindCount + 1, selectedPin.maxRegrind);
-      nextGrindDepth = Number((nextGrindDepth + regrindDepthMm).toFixed(2));
-      nextShim = Number((nextShim + shimThicknessMm).toFixed(2));
-      nextShots = 0;
-      nextLastReplacementShot = currentRecordedMachineShot;
-      nextLastReplacementDate = formattedDateTime;
-      nextStatus = nextRegrindCount >= selectedPin.maxRegrind ? 'warning' : 'normal';
-      actionLabelTh = `ส่งเจียรลับคมครั้งที่ ${nextRegrindCount} (-${regrindDepthMm}mm / +Shim ${shimThicknessMm}mm)`;
-      nextLastAction = actionLabelTh;
-      nextLastTechnician = technicianName.trim();
-
-      // Auto-queue ticket to Tooling Regrinding Management System
-      try {
-        const ticket = regrindService.receiveFromDieLayout({
-          lineId: selectedLineId,
-          stageName: selectedPin.stageName,
-          positionId: selectedPin.pinCode,
-          partName: selectedPin.partName,
-          partCode: selectedPin.partCode,
-          removedPartRegrindCount: selectedPin.regrindCount,
-          defectReason: calculatedUsedShots >= selectedPin.maxShots ? 'NORMAL_WEAR' : 'CHIPPED',
-          notes: remarks || `Sent from 2D Die Layout at Machine Shot ${currentRecordedMachineShot}`,
-          technicianName: technicianName.trim() || currentUser.name
-        });
-        linkedRegrindId = ticket?.id;
-      } catch (err) {
-        console.warn('Auto-logging regrind record:', err);
-      }
-    } else if (actionType === 'BROKEN') {
-      nextStatus = 'broken';
-      nextShots = calculatedUsedShots;
-      actionLabelTh = 'แจ้งชำรุด / แตกหัก (Broken Alert)';
-      nextLastAction = actionLabelTh;
-      nextLastTechnician = technicianName.trim();
-    } else if (actionType === 'INSPECT_ADJUST') {
-      // Inspect / Clean / Adjust: preserve life shots, clear warning if desired or keep normal
-      nextStatus = selectedPin.status === 'broken' ? 'broken' : 'normal';
-      actionLabelTh = 'ปรับตั้ง / ทำความสะอาด / ตรวจสอบ (Inspect)';
-      nextLastAction = actionLabelTh;
-      nextLastTechnician = technicianName.trim();
-    } else if (actionType === 'RETROACTIVE_LOG') {
-      // Retroactive entry: preserve current pin runtime state completely!
-      actionLabelTh = 'บันทึกประวัติย้อนหลัง (Retroactive Log)';
-    }
-
-    const trimmedRemarks = remarks.trim();
-    const autoDeductStock = shouldAutoDeductStock(actionType);
-
-    // Resolve canonical Parts Stock partCode for accurate auto-deduction
-    const resolveStockPartCode = (): string => {
-      const stocks = storageService.getSpareStocks();
-      if (stocks.some(s => s.partCode === selectedPin.partCode)) return selectedPin.partCode;
-      const lineMonitoring = storageService.getLineMonitoring(selectedLineId);
-      const liveItem = lineMonitoring?.items?.find(it =>
-        isPartMatchingInteractiveStage(it, selectedPin.partCode, selectedPin.stageName)
-      );
-      if (liveItem?.partCode) return liveItem.partCode;
-      const matchedPm = storageService.getPartMasters().find(pm => {
-        const linesList = ((pm as any).applicableLines || []) as ProductionLineId[];
-        const lineOk = linesList.length === 0 || linesList.includes(selectedLineId);
-        return (
-          lineOk &&
-          isPartMatchingInteractiveStage(
-            { partCode: pm.partCode, partName: pm.partName, stagePunchDie: pm.stageName },
-            selectedPin.partCode,
-            selectedPin.stageName
-          )
-        );
-      });
-      return matchedPm?.partCode || selectedPin.partCode;
-    };
-    const resolvedStockPartCode = resolveStockPartCode();
-
-    // Record to central storageService Replacement History (WITHOUT resetting entire Stage TV counter)
-    if (
-      actionType === 'REPLACE_NEW' ||
-      actionType === 'INSTALL_REGROUND' ||
-      actionType === 'REGRIND' ||
-      actionType === 'BROKEN' ||
-      actionType === 'RETROACTIVE_LOG'
-    ) {
-      try {
-        const repTypeMap: Record<string, any> = {
-          REPLACE_NEW: 'PARTIAL REPLACEMENT',
-          INSTALL_REGROUND: 'RE-GROUND PART',
-          REGRIND: 'RE-GROUND PART',
-          BROKEN: 'EMERGENCY REPLACEMENT',
-          RETROACTIVE_LOG: 'PARTIAL REPLACEMENT'
-        };
-        const repRes = storageService.recordReplacement({
-          lineId: selectedLineId,
-          stageId: selectedPin.stageId,
-          partCode: resolvedStockPartCode,
-          partName: selectedPin.partName,
-          stageName: selectedPin.stageName,
-          position: selectedPin.pinCode,
-          replacementType: repTypeMap[actionType] || 'PARTIAL REPLACEMENT',
-          fullSetOrPartial: 'PARTIAL',
-          installedQuantity: 1,
-          changedQuantity: qtyToRecord,
-          machineShotAtReplacement: currentRecordedMachineShot,
-          removedPartUsedShot: calculatedUsedShots,
-          removedPartRegrindCount: selectedPin.regrindCount,
-          newPartLotNumber: partLotNumber.trim() || undefined,
-          newPartSerialNumber: partSerialNumber.trim() || undefined,
-          replacementDateTime: formattedDateTime,
-          changedBy: technicianName.trim() || currentUser.name,
-          replacementReason: trimmedRemarks || actionLabelTh,
-          evidenceAttachment: damagePhotoUrl || undefined,
-          approvalStatus: 'COMPLETED',
-          skipStageShotReset: true, // CRITICAL: Never wipe whole Stage TV counter on single-pin action
-          skipStockDeduction: !autoDeductStock,
-          shotCaptureMode: shotInputMode === 'LIVE' ? 'LIVE_PLC' : 'MANUAL',
-          isRetroactive: actionType === 'RETROACTIVE_LOG',
-          linkedMasterLogId: historyId,
-          note: trimmedRemarks || undefined
-        });
-        if (repRes.success && repRes.record) {
-          linkedReplacementId = repRes.record.id;
-        }
-      } catch (err) {
-        console.warn('Error recording linked replacement entry:', err);
-      }
-    }
-
-    const historyEntry: PinHistoryEntry = {
-      id: historyId,
-      dateTime: formattedDateTime,
-      lineId: selectedLineId,
-      stageId: selectedPin.stageId,
-      stageName: selectedPin.stageName,
-      partCode: resolvedStockPartCode,
-      pinCode: selectedPin.pinCode,
-      partName: selectedPin.partName,
-      actionType,
-      actionLabelTh,
-      machineShot: currentRecordedMachineShot,
-      pinShot: calculatedUsedShots,
-      technician: technicianName.trim() || currentUser.name,
-      regrindDepthMm: actionType === 'REGRIND' ? regrindDepthMm : undefined,
-      shimThicknessMm: actionType === 'REGRIND' ? shimThicknessMm : undefined,
-      changedQty: qtyToRecord,
-      lotNumber: partLotNumber.trim() || undefined,
-      serialNumber: partSerialNumber.trim() || undefined,
-      stockDeducted: autoDeductStock,
-      shotCaptureMode: shotInputMode === 'LIVE' ? 'LIVE_PLC' : 'MANUAL',
-      isRetroactive: actionType === 'RETROACTIVE_LOG',
-      linkedReplacementId,
-      linkedRegrindId,
-      remarks: trimmedRemarks || '-',
-      photoUrl: damagePhotoUrl || undefined
-    };
-
-    // 1. Persist permanently in central Master Logs store (unlimited retention)
-    const currentStoredLogs = loadStoredMasterLogs();
-    const nextStoredLogs = [historyEntry, ...currentStoredLogs].sort((a, b) =>
-      String(b.dateTime || '').localeCompare(String(a.dateTime || ''))
-    );
-    saveStoredMasterLogs(nextStoredLogs);
-
-    // 2. Persist in pin state + compact overrides
-    const updatedLogsForPin = [historyEntry, ...(selectedPin.historyLogs || [])]
-      .sort((a, b) => String(b.dateTime || '').localeCompare(String(a.dateTime || '')))
-      .slice(0, 20);
-
-    const updatedPin: DiePinItem = {
-      ...selectedPin,
-      status: nextStatus,
-      currentShots: nextShots,
-      lastReplacementShot: nextLastReplacementShot,
-      lastReplacementDate: nextLastReplacementDate,
-      regrindCount: nextRegrindCount,
-      totalGrindDepthMm: nextGrindDepth,
-      shimThicknessMm: nextShim,
-      lastAction: actionLabelTh,
-      lastTechnician: nextLastTechnician,
-      historyLogs: updatedLogsForPin
-    };
-
-    const nextPins = pins.map(p => (p.id === selectedPin.id ? updatedPin : p));
-    persistPins(nextPins);
-    setLogsUpdateCounter(c => c + 1);
-
-    setFeedback({
-      type: 'success',
-      message: `บันทึกรายการ "${actionLabelTh}" สำหรับ ${selectedPin.pinCode} (Shot เครื่อง: ${formatShots(currentRecordedMachineShot)}${autoDeductStock ? ` • ตัดสต็อก Parts Stock -${qtyToRecord} EA` : ''}) เรียบร้อยแล้ว`
-    });
-    setTimeout(() => setFeedback(null), 4000);
-
-    setSelectedPin(null);
   };
 
   // Export Master History to Excel (.xlsx)
@@ -1951,7 +1779,7 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
     // 3. Sync inside current line pins (and update pin's lastReplacementShot if this was the latest non-retroactive log)
     const updatedPins = pins.map(pin => {
       const hasLog = pin.historyLogs?.some(l => l.id === entry.id);
-      if (!hasLog && !(selectedPin && pin.id === selectedPin.id)) return pin;
+      if (!hasLog && !selectedPinIds.includes(pin.id)) return pin;
       const nextLogs = (pin.historyLogs || []).map(l => (l.id === entry.id ? updatedEntry : l));
       const isLatestLog = nextLogs[0]?.id === entry.id && !updatedEntry.isRetroactive;
       return {
@@ -2027,7 +1855,19 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
+            {onOpenGuide && (
+              <button
+                type="button"
+                onClick={onOpenGuide}
+                className="px-3.5 py-2 rounded-full bg-amber-400/15 hover:bg-amber-400/25 text-amber-200 border border-amber-400/40 text-xs font-mono font-bold flex items-center gap-1.5 cursor-pointer active:scale-95 transition-all whitespace-nowrap"
+                title={isTH ? 'เปิดคู่มือการใช้งานฟังก์ชัน' : isKO ? '사용자 매뉴얼 열기' : 'Open Operator Guide'}
+              >
+                <BookOpen className="w-3.5 h-3.5 text-amber-300" />
+                <span>{isTH ? 'คู่มือใช้งาน' : isKO ? '사용 매뉴얼' : 'Operator Guide'}</span>
+              </button>
+            )}
+
             {/* View Mode Switcher */}
             <div className="flex bg-black/40 p-1 rounded-2xl border border-white/10">
               <button
@@ -2035,7 +1875,7 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
                 onClick={() => setViewMode('DIE_LAYOUT')}
                 className={`liquid-pill flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-mono font-bold transition-all active:scale-95 cursor-pointer ${
                   viewMode === 'DIE_LAYOUT'
-                    ? 'bg-gradient-to-r from-cyan-400 to-blue-500 text-slate-950 border-none shadow-[0_0_12px_rgba(6,182,212,0.4)] font-black'
+                    ? 'bg-emerald-400 text-slate-950 border-none shadow-[0_0_12px_rgba(16,185,129,0.4)] font-black'
                     : 'text-slate-300 hover:text-white bg-transparent border-transparent'
                 }`}
               >
@@ -2050,7 +1890,7 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
                 onClick={() => setViewMode('MASTER_HISTORY')}
                 className={`liquid-pill flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-mono font-bold transition-all active:scale-95 cursor-pointer ${
                   viewMode === 'MASTER_HISTORY'
-                    ? 'bg-gradient-to-r from-cyan-400 to-blue-500 text-slate-950 border-none shadow-[0_0_12px_rgba(6,182,212,0.4)] font-black'
+                    ? 'bg-blue-500 text-white border-none shadow-[0_0_12px_rgba(59,130,246,0.4)] font-black'
                     : 'text-slate-300 hover:text-white bg-transparent border-transparent'
                 }`}
               >
@@ -2075,6 +1915,8 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
                 selectedLine={selectedLineId}
                 onSelectLine={line => {
                   setSelectedLineId(line);
+                  setSelectedPinIds([]);
+                  setIsBatchModalOpen(false);
                   if (viewMode === 'MASTER_HISTORY') {
                     setViewMode('DIE_LAYOUT');
                   }
@@ -2144,7 +1986,13 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
                   type="text"
                   value={searchQuery}
                   onChange={e => setSearchQuery(e.target.value)}
-                  placeholder="ค้นหาตำแหน่ง, พันช์, ใบมีด..."
+                  placeholder={
+                    isTH
+                      ? 'ค้นหาตำแหน่ง, พันช์, ใบมีด...'
+                      : isKO
+                      ? '위치, 펀치, 블레이드 검색...'
+                      : 'Search position, punch, blade...'
+                  }
                   className="liquid-input w-full rounded-xl pl-9 pr-3 py-1.5 text-xs text-slate-200 placeholder:text-slate-500 font-mono focus:outline-none focus:border-cyan-400"
                 />
               </div>
@@ -2156,7 +2004,11 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
                 className="liquid-input bg-[#090d16] border border-white/20 rounded-xl px-3 py-1.5 text-xs font-mono text-white focus:outline-none focus:border-cyan-400 cursor-pointer shadow-md"
               >
                 <option value="ALL" className="bg-[#090d16] text-white font-bold py-1.5">
-                  ทุก STAGE (All {activeStageConfigs.length} Stages)
+                  {isTH
+                    ? `ทุก STAGE (All ${activeStageConfigs.length} Stages)`
+                    : isKO
+                    ? `전체 STAGE (${activeStageConfigs.length}개)`
+                    : `ALL STAGES (${activeStageConfigs.length})`}
                 </option>
                 {activeStageConfigs.map(s => (
                   <option key={s.stageId} value={s.stageId} className="bg-[#090d16] text-slate-100 py-1">
@@ -2171,38 +2023,58 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
                 onChange={e => setSelectedStatusFilter(e.target.value)}
                 className="liquid-input bg-[#090d16] border border-white/20 rounded-xl px-3 py-1.5 text-xs font-mono text-white focus:outline-none focus:border-cyan-400 cursor-pointer shadow-md"
               >
-                <option value="ALL" className="bg-[#090d16] text-white font-bold py-1.5">สถานะทั้งหมด</option>
-                <option value="normal" className="bg-[#090d16] text-emerald-300 py-1">● ปกติ (Active)</option>
-                <option value="warning" className="bg-[#090d16] text-amber-300 py-1">▲ เฝ้าระวัง (Warning)</option>
-                <option value="broken" className="bg-[#090d16] text-rose-300 py-1">✖ ชำรุด (Broken)</option>
+                <option value="ALL" className="bg-[#090d16] text-white font-bold py-1.5">
+                  {isTH ? 'สถานะทั้งหมด' : isKO ? '전체 상태' : 'All Statuses'}
+                </option>
+                <option value="normal" className="bg-[#090d16] text-emerald-300 py-1">
+                  {isTH ? '● ปกติ (Active)' : isKO ? '● 정상 (Active)' : '● Active'}
+                </option>
+                <option value="warning" className="bg-[#090d16] text-amber-300 py-1">
+                  {isTH ? '▲ เฝ้าระวัง (Warning)' : isKO ? '▲ 경고 (Warning)' : '▲ Warning'}
+                </option>
+                <option value="broken" className="bg-[#090d16] text-rose-300 py-1">
+                  {isTH ? '✖ ชำรุด (Broken)' : isKO ? '✖ 파손 (Broken)' : '✖ Broken'}
+                </option>
               </select>
             </div>
 
-            {/* Expand / Collapse All Controls + Multi-Select Toggle */}
+            {/* Always-On Multi-Select Hint + Clear Selection + Expand / Collapse All Controls */}
             <div className="flex items-center gap-2 flex-wrap">
-              <button
-                type="button"
-                onClick={() => {
-                  setMultiSelectMode(prev => !prev);
-                  if (multiSelectMode) setSelectedPinIds([]);
-                }}
-                className={`liquid-pill px-3.5 py-1.5 text-xs font-mono font-bold flex items-center gap-1.5 active:scale-95 transition-all shadow-sm ${
-                  multiSelectMode
-                    ? 'bg-cyan-500 text-slate-950 font-black shadow-[0_0_12px_rgba(6,182,212,0.5)] border-transparent'
-                    : 'text-cyan-300 bg-white/[0.05] hover:bg-white/[0.1] border border-cyan-500/40'
-                }`}
-              >
-                <CheckSquare className="w-3.5 h-3.5" />
-                <span>{multiSelectMode ? `ปิดโหมดเลือกหลายตำแหน่ง (${selectedPinIds.length})` : 'โหมดเลือกหลายตำแหน่ง (Multi-Select)'}</span>
-              </button>
+              <div className="px-3 py-1.5 rounded-xl bg-emerald-950/60 border border-emerald-500/40 text-emerald-300 text-xs font-mono font-bold flex items-center gap-1.5">
+                <CheckSquare className="w-3.5 h-3.5 text-emerald-400" />
+                <span>
+                  {isTH
+                    ? 'กดเลือก 1 หรือหลายตำแหน่งได้ทันที'
+                    : isKO
+                    ? '1개 또는 여러 위치 바로 선택'
+                    : 'Tap 1 or multiple pins directly'}
+                </span>
+              </div>
+
+              {selectedPinIds.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedPinIds([])}
+                  className="px-3 py-1.5 rounded-xl bg-rose-950/70 hover:bg-rose-900 text-rose-200 border border-rose-500/40 text-xs font-mono font-bold flex items-center gap-1.5 cursor-pointer active:scale-95 transition-all"
+                >
+                  <X className="w-3.5 h-3.5" />
+                  <span>
+                    {isTH
+                      ? `ล้างที่เลือก (${selectedPinIds.length})`
+                      : isKO
+                      ? `선택 해제 (${selectedPinIds.length})`
+                      : `Clear (${selectedPinIds.length})`}
+                  </span>
+                </button>
+              )}
 
               <button
                 type="button"
                 onClick={() => handleToggleAllStages(true)}
-                className="liquid-pill px-3 py-1.5 text-xs font-mono font-bold text-cyan-300 bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 flex items-center gap-1.5 active:scale-95 transition-all shadow-sm"
+                className="liquid-pill px-3 py-1.5 text-xs font-mono font-bold text-slate-200 bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 flex items-center gap-1.5 active:scale-95 transition-all shadow-sm"
               >
-                <ChevronDown className="w-3.5 h-3.5 text-cyan-400" />
-                <span>กางทุก Stage</span>
+                <ChevronDown className="w-3.5 h-3.5 text-emerald-400" />
+                <span>{isTH ? 'กางทุก Stage' : isKO ? '모두 펼치기' : 'Expand All'}</span>
               </button>
               <button
                 type="button"
@@ -2210,7 +2082,7 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
                 className="liquid-pill px-3 py-1.5 text-xs font-mono font-bold text-slate-300 bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 flex items-center gap-1.5 active:scale-95 transition-all shadow-sm"
               >
                 <ChevronUp className="w-3.5 h-3.5 text-slate-400" />
-                <span>ย่อทั้งหมด</span>
+                <span>{isTH ? 'ย่อทั้งหมด' : isKO ? '모두 접기' : 'Collapse All'}</span>
               </button>
             </div>
           </div>
@@ -2251,7 +2123,11 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
                       onClick={(e) => toggleStageExpand(stage.stageId, e)}
                       className="liquid-pill px-3.5 py-1.5 text-xs font-mono font-bold text-cyan-300 bg-cyan-500/10 hover:bg-cyan-500/20 border border-cyan-400/30 flex items-center gap-1.5 active:scale-95 transition-all shadow-sm"
                     >
-                      <span>{isExpanded ? 'ย่อผัง' : 'กางผัง'}</span>
+                      <span>
+                        {isExpanded
+                          ? isTH ? 'ย่อผัง' : isKO ? '접기' : 'Collapse'
+                          : isTH ? 'กางผัง' : isKO ? '펼치기' : 'Expand'}
+                      </span>
                       {isExpanded ? (
                         <ChevronUp className="w-4 h-4 text-cyan-400" />
                       ) : (
@@ -2269,7 +2145,13 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
                         <div className="flex items-center gap-2">
                           <span className="text-cyan-300 font-bold flex items-center gap-1.5">
                             <GridIcon className="w-4 h-4 text-cyan-400" />
-                            <span>ผังบล็อก {getCleanStageName(stage.stageName)} ({stage.totalPins} ตำแหน่ง)</span>
+                            <span>
+                              {isTH
+                                ? `ผังบล็อก ${getCleanStageName(stage.stageName)} (${stage.totalPins} ตำแหน่ง)`
+                                : isKO
+                                ? `${getCleanStageName(stage.stageName)} 블록 도면 (${stage.totalPins}개 위치)`
+                                : `${getCleanStageName(stage.stageName)} Block Matrix (${stage.totalPins} pos)`}
+                            </span>
                           </span>
                         </div>
 
@@ -2280,7 +2162,13 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
                             className="liquid-pill px-3 py-1.5 text-xs font-mono font-bold text-cyan-300 bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/40 flex items-center gap-1.5 shadow transition-all active:scale-95"
                           >
                             <Wrench className="w-3.5 h-3.5 text-cyan-400" />
-                            <span>เปลี่ยน/เจียรยกบล็อก (Swap Entire Stage)</span>
+                            <span>
+                              {isTH
+                                ? 'เปลี่ยน/เจียรยกบล็อก (Swap Entire Stage)'
+                                : isKO
+                                ? '스테이지 전체 교체/연마 (Swap Entire Stage)'
+                                : 'Swap / Regrind Entire Stage'}
+                            </span>
                           </button>
                         </div>
                       </div>
@@ -2357,7 +2245,7 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
                                         );
                                       }
 
-                                      const isPinSelected = multiSelectMode && selectedPinIds.includes(pin.id);
+                                      const isPinSelected = selectedPinIds.includes(pin.id);
 
                                       // Circular Pin Head Status Styling inside Counterbore Pocket
                                       let bgStyle = 'bg-emerald-500 text-slate-950 font-black border-emerald-300/80 hover:ring-2 hover:ring-emerald-300 shadow-[inset_0_2px_3px_rgba(255,255,255,0.4),0_0_8px_rgba(16,185,129,0.45)]';
@@ -2371,7 +2259,7 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
                                       }
 
                                       if (isPinSelected) {
-                                        bgStyle += ' ring-2 ring-cyan-300 ring-offset-2 ring-offset-[#12161f] scale-105';
+                                        bgStyle += ' ring-2 ring-white ring-offset-2 ring-offset-[#12161f] scale-110 shadow-[0_0_16px_rgba(255,255,255,0.75)]';
                                       }
 
                                       const shotPct = Math.round((pin.currentShots / pin.maxShots) * 100);
@@ -2382,7 +2270,13 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
                                           <button
                                             type="button"
                                             onClick={() => handlePinClick(pin)}
-                                            title={`Block No. ${displaySeqNo} (Col ${pin.col}, ${pin.rowLabel}) | ${getCleanStageName(pin.stageName)}\nสถานะ: ${pin.status.toUpperCase()}\nช็อตใช้งาน: ${formatShots(pin.currentShots)} / ${formatShots(pin.maxShots)} (${shotPct}%)\nช็อตเครื่องรอบก่อน: ${formatShots(pin.lastReplacementShot)}\nคลิกเพื่อเปลี่ยนอะไหล่ / บันทึกช็อตเครื่องล่าสุด`}
+                                            title={
+                                              isTH
+                                                ? `Block No. ${displaySeqNo} (Col ${pin.col}, ${pin.rowLabel}) | ${getCleanStageName(pin.stageName)}\nสถานะ: ${pin.status.toUpperCase()}\nช็อตใช้งาน: ${formatShots(pin.currentShots)} / ${formatShots(pin.maxShots)} (${shotPct}%)\nช็อตเครื่องรอบก่อน: ${formatShots(pin.lastReplacementShot)}\nคลิกเพื่อเลือก/ยกเลิกการเลือกตำแหน่งนี้`
+                                                : isKO
+                                                ? `Block No. ${displaySeqNo} (Col ${pin.col}, ${pin.rowLabel}) | ${getCleanStageName(pin.stageName)}\n상태: ${pin.status.toUpperCase()}\n사용 타수: ${formatShots(pin.currentShots)} / ${formatShots(pin.maxShots)} (${shotPct}%)\n이전 교체 타수: ${formatShots(pin.lastReplacementShot)}\n클릭하여 위치 선택/해제`
+                                                : `Block No. ${displaySeqNo} (Col ${pin.col}, ${pin.rowLabel}) | ${getCleanStageName(pin.stageName)}\nStatus: ${pin.status.toUpperCase()}\nUsed Shots: ${formatShots(pin.currentShots)} / ${formatShots(pin.maxShots)} (${shotPct}%)\nLast Machine Shot: ${formatShots(pin.lastReplacementShot)}\nClick to select/deselect this position`
+                                            }
                                             className={`w-full h-full rounded-full text-[10px] font-mono border flex items-center justify-center transition-all cursor-pointer relative active:scale-95 ${bgStyle}`}
                                           >
                                             <span className="tabular-nums flex items-center justify-center leading-none">
@@ -2391,7 +2285,7 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
                                             </span>
 
                                             {isPinSelected && (
-                                              <span className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-cyan-400 text-slate-950 border border-white flex items-center justify-center shadow">
+                                              <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-blue-500 text-white border border-white flex items-center justify-center shadow-md">
                                                 <Check className="w-2.5 h-2.5 stroke-[3]" />
                                               </span>
                                             )}
@@ -2416,20 +2310,28 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
                                                   </span>
                                                 </div>
                                                 <div className="text-emerald-400 font-bold flex items-center justify-between gap-2">
-                                                  <span className="text-slate-400 font-normal">Shots:</span>
+                                                  <span className="text-slate-400 font-normal">
+                                                    {isTH ? 'ช็อตสะสม:' : isKO ? '누적 타수:' : 'Shots:'}
+                                                  </span>
                                                   <span>{formatShots(pin.currentShots)} ({shotPct}%)</span>
                                                 </div>
                                                 <div className="text-slate-300 flex items-center justify-between gap-2">
-                                                  <span className="text-slate-400 font-normal">Last Shot:</span>
+                                                  <span className="text-slate-400 font-normal">
+                                                    {isTH ? 'เปลี่ยนล่าสุด:' : isKO ? '최근 교체:' : 'Last Shot:'}
+                                                  </span>
                                                   <span>{formatShots(pin.lastReplacementShot)}</span>
                                                 </div>
                                                 <div className="text-amber-300 flex items-center justify-between gap-2">
-                                                  <span className="text-slate-400 font-normal">Regrind:</span>
-                                                  <span>{pin.regrindCount}/{pin.maxRegrind} cycles</span>
+                                                  <span className="text-slate-400 font-normal">
+                                                    {isTH ? 'รอบเจียร:' : isKO ? '연마 횟수:' : 'Regrind:'}
+                                                  </span>
+                                                  <span>
+                                                    {pin.regrindCount}/{pin.maxRegrind} {isTH ? 'รอบ' : isKO ? '회' : 'cycles'}
+                                                  </span>
                                                 </div>
                                                 {pin.status === 'broken' && (
                                                   <div className="text-rose-400 font-bold text-[9px] pt-0.5 border-t border-rose-500/30 text-center">
-                                                    🚨 ชำรุด (BROKEN)
+                                                    {isTH ? '🚨 ชำรุด (BROKEN)' : isKO ? '🚨 파손 (BROKEN)' : '🚨 BROKEN'}
                                                   </div>
                                                 )}
                                               </div>
@@ -2468,931 +2370,7 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
         </div>
       )}
 
-      {/* ======================================================== */}
-      {/* 3. CLEAN OPERATOR ACTION MODAL (LIVE/MANUAL SHOT + FLEXIBLE LOG + LINKED HISTORY) */}
-      {/* ======================================================== */}
-      {selectedPin && (() => {
-        const stocks = storageService.getSpareStocks();
-        const lineConfigs = storageService.getLineConfigs();
-        const activeLineCfg = lineConfigs.find(c => c.lineId === selectedLineId);
-        const lineMonitoring = storageService.getLineMonitoring(selectedLineId);
-
-        let resolvedStockPartCode = selectedPin.partCode;
-        if (!stocks.some(s => s.partCode === resolvedStockPartCode)) {
-          const liveItem = lineMonitoring?.items?.find(it =>
-            isPartMatchingInteractiveStage(it, selectedPin.partCode, selectedPin.stageName)
-          );
-          if (liveItem?.partCode) {
-            resolvedStockPartCode = liveItem.partCode;
-          } else {
-            const matchedPm = storageService.getPartMasters().find(pm => {
-              const linesList = ((pm as any).applicableLines || []) as ProductionLineId[];
-              const lineOk = linesList.length === 0 || linesList.includes(selectedLineId);
-              return (
-                lineOk &&
-                isPartMatchingInteractiveStage(
-                  { partCode: pm.partCode, partName: pm.partName, stagePunchDie: pm.stageName },
-                  selectedPin.partCode,
-                  selectedPin.stageName
-                )
-              );
-            });
-            if (matchedPm?.partCode) {
-              resolvedStockPartCode = matchedPm.partCode;
-            }
-          }
-        }
-
-        const lineMatrixQty = activeLineCfg?.stockQuantities?.[resolvedStockPartCode];
-        const lineStockEntry = stocks.find(s => s.partCode === `${selectedLineId}-${resolvedStockPartCode}`);
-        const globalStockEntry = stocks.find(s => s.partCode === resolvedStockPartCode);
-        const availableStockQty: number | null =
-          lineMatrixQty !== undefined
-            ? lineMatrixQty
-            : lineStockEntry
-            ? (lineStockEntry.availableQuantity ?? lineStockEntry.onHandQuantity ?? lineStockEntry.currentStockQty ?? 0)
-            : globalStockEntry
-            ? (globalStockEntry.availableQuantity ?? globalStockEntry.onHandQuantity ?? globalStockEntry.currentStockQty ?? 0)
-            : null;
-
-        const autoDeduct = shouldAutoDeductStock(actionType);
-        const remainingAfterDeduct =
-          availableStockQty !== null ? Math.max(0, availableStockQty - Math.max(1, changedQtyInput)) : null;
-
-        const effectiveUsedShots = manualUsedShotOverride
-          ? Math.max(0, usedShotInput)
-          : Math.max(0, machineShotInput - selectedPin.lastReplacementShot);
-        const currentPercent = selectedPin.maxShots > 0
-          ? Math.min(100, Math.round((selectedPin.currentShots / selectedPin.maxShots) * 100))
-          : 0;
-
-        return (
-          <div className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-3 sm:p-5 backdrop-blur-md animate-fadeIn overflow-y-auto">
-            <div className="liquid-glass-card border border-white/15 rounded-3xl max-w-3xl w-full p-5 sm:p-6 space-y-4 shadow-2xl my-auto text-slate-100 max-h-[94vh] overflow-y-auto custom-scrollbar">
-              {/* Modal Header */}
-              <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-white/10">
-                <div className="flex items-center gap-3">
-                  <div className={`w-10 h-10 rounded-2xl flex items-center justify-center font-mono font-bold text-sm border shadow-lg ${
-                    selectedPin.status === 'broken'
-                      ? 'bg-rose-950 text-rose-300 border-rose-500'
-                      : selectedPin.status === 'warning'
-                      ? 'bg-amber-950 text-amber-300 border-amber-500'
-                      : 'bg-emerald-950 text-emerald-300 border-emerald-500'
-                  }`}>
-                    {selectedPin.rowLabel}
-                  </div>
-                  <div>
-                    <h3 className="text-base font-bold text-white font-mono flex items-center gap-2 flex-wrap">
-                      <span>{selectedPin.partName} ({selectedPin.pinCode})</span>
-                      <span className="text-xs text-cyan-300 font-mono">Line {selectedLineId}</span>
-                    </h3>
-                    <div className="text-xs text-slate-400 font-thai">
-                      {getCleanStageName(selectedPin.stageName)} · No. {selectedPin.seqNo} · {resolvedStockPartCode}
-                    </div>
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => setSelectedPin(null)}
-                  className="liquid-pill p-2 rounded-full text-slate-400 hover:text-white bg-white/[0.04] hover:bg-white/[0.1] border border-white/10 active:scale-95 cursor-pointer"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-
-              {/* 1. SINGLE COMPACT SUMMARY STRIP (Zero duplicate metrics) */}
-              <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 px-3.5 py-2.5 bg-slate-950/75 border border-slate-800 rounded-xl text-xs font-mono">
-                <div className="flex items-center gap-2">
-                  <span className="text-slate-400">อายุใช้งาน:</span>
-                  <span className={`font-bold tabular-nums ${
-                    currentPercent >= 90 ? 'text-rose-400' : currentPercent >= 70 ? 'text-amber-300' : 'text-cyan-300'
-                  }`}>
-                    {formatShots(selectedPin.currentShots)} / {formatShots(selectedPin.maxShots)} ({currentPercent}%)
-                  </span>
-                </div>
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-slate-300 tabular-nums">
-                  <span>เปลี่ยนล่าสุด: <b className="text-white">{formatShots(selectedPin.lastReplacementShot)}</b></span>
-                  <span className="text-slate-600">·</span>
-                  <span>เจียร: <b className="text-amber-300">{selectedPin.regrindCount}/{selectedPin.maxRegrind}</b></span>
-                  <span className="text-slate-600">·</span>
-                  <span className="inline-flex items-center gap-1">
-                    <Package className="w-3.5 h-3.5 text-cyan-400" />
-                    Parts Stock: <b className={availableStockQty !== null && availableStockQty <= 0 ? 'text-rose-400' : 'text-emerald-300'}>
-                      {availableStockQty !== null ? `${availableStockQty.toLocaleString()} EA` : 'N/A'}
-                    </b>
-                  </span>
-                </div>
-              </div>
-
-              {/* 2. STREAMLINED MACHINE SHOT CAPTURE (CSS selector 1) */}
-              <div className="bg-slate-950/80 border border-cyan-500/40 rounded-2xl p-4 space-y-3 font-mono">
-                <div className="flex items-center justify-between flex-wrap gap-2">
-                  <label className="text-xs font-bold text-cyan-300 flex items-center gap-2">
-                    <Gauge className="w-4 h-4 text-cyan-400" />
-                    <span>เลขช็อตหน้าเครื่อง</span>
-                  </label>
-
-                  <div className="flex items-center gap-1.5">
-                    <div className="flex items-center bg-black/50 p-1 rounded-xl border border-white/10">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShotInputMode('LIVE');
-                          const mon = storageService.getLineMonitoring(selectedLineId);
-                          const live = mon?.machineShotTotal || 0;
-                          setLiveMachineShotValue(live);
-                          setMachineShotInput(live);
-                        }}
-                        className={`px-3 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
-                          shotInputMode === 'LIVE'
-                            ? 'bg-emerald-500 text-slate-950 shadow-sm'
-                            : 'text-slate-300 hover:text-white'
-                        }`}
-                      >
-                        <Radio className="w-3.5 h-3.5" />
-                        <span>ดึงค่าสด</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setShotInputMode('MANUAL')}
-                        className={`px-3 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
-                          shotInputMode === 'MANUAL'
-                            ? 'bg-amber-400 text-slate-950 shadow-sm'
-                            : 'text-slate-300 hover:text-white'
-                        }`}
-                      >
-                        <Edit3 className="w-3.5 h-3.5" />
-                        <span>กรอกเอง</span>
-                      </button>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const mon = storageService.getLineMonitoring(selectedLineId);
-                        const live = mon?.machineShotTotal || 0;
-                        setLiveMachineShotValue(live);
-                        setMachineShotInput(live);
-                      }}
-                      title={`ดึงค่าล่าสุดจากหน้าเครื่อง (${formatShots(liveMachineShotValue)})`}
-                      className="p-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] text-cyan-300 border border-white/10 active:scale-95 cursor-pointer"
-                    >
-                      <RefreshCw className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center">
-                  <div className="sm:col-span-7">
-                    <input
-                      type="number"
-                      min="0"
-                      value={machineShotInput}
-                      onChange={e => {
-                        const nextVal = Math.max(0, parseInt(e.target.value, 10) || 0);
-                        setShotInputMode('MANUAL');
-                        setMachineShotInput(nextVal);
-                      }}
-                      placeholder="กรอกเลขช็อตเครื่อง..."
-                      className="liquid-input w-full rounded-xl px-3.5 py-2 text-lg text-cyan-200 font-mono font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-cyan-400"
-                      required
-                    />
-                  </div>
-
-                  <div className="sm:col-span-5 bg-black/40 border border-white/10 rounded-xl px-3 py-2 flex items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="text-[10px] text-slate-400">ช็อตใช้งานรอบนี้ (Used)</div>
-                      {manualUsedShotOverride ? (
-                        <input
-                          type="number"
-                          min="0"
-                          value={usedShotInput}
-                          onChange={e => setUsedShotInput(Math.max(0, parseInt(e.target.value, 10) || 0))}
-                          className="mt-1 w-full bg-slate-950 border border-amber-500/60 rounded-lg px-2 py-1 text-sm text-amber-300 font-mono font-bold tabular-nums focus:outline-none focus:border-amber-400"
-                        />
-                      ) : (
-                        <div className="text-base font-black text-emerald-400 font-mono tabular-nums">
-                          {formatShots(effectiveUsedShots)}
-                        </div>
-                      )}
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const nextManual = !manualUsedShotOverride;
-                        setManualUsedShotOverride(nextManual);
-                        if (nextManual) {
-                          setUsedShotInput(Math.max(0, machineShotInput - selectedPin.lastReplacementShot));
-                        }
-                      }}
-                      className={`shrink-0 text-[10px] px-2.5 py-1 rounded-lg border cursor-pointer transition-colors ${
-                        manualUsedShotOverride
-                          ? 'bg-amber-950 text-amber-300 border-amber-500/50'
-                          : 'bg-white/5 text-slate-300 border-white/15 hover:text-white'
-                      }`}
-                    >
-                      {manualUsedShotOverride ? 'ใช้คำนวณ' : 'แก้ไข'}
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              {/* 3. FLEXIBLE OPERATOR ACTION ENTRY FORM */}
-              <form 
-                onSubmit={handleSaveAction} 
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && e.target instanceof HTMLInputElement) {
-                    e.preventDefault();
-                  }
-                }}
-                className="space-y-4"
-              >
-                {/* Action Selector: 6 Flexible Shop-Floor Modes */}
-                <div className="space-y-2">
-                  <label className="block text-xs font-bold text-slate-300 font-mono">
-                    ประเภทงาน *
-                  </label>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setActionType('REPLACE_NEW')}
-                      className={`p-3 rounded-xl border text-left flex flex-col justify-between transition-all cursor-pointer min-h-[44px] ${
-                        actionType === 'REPLACE_NEW'
-                          ? 'bg-emerald-950/90 border-emerald-400 text-emerald-200 ring-2 ring-emerald-500/40 shadow-lg'
-                          : 'bg-slate-900 border-slate-800 text-slate-400 hover:bg-slate-800/80 hover:text-slate-200'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between">
-                        <Wrench className="w-4 h-4 text-emerald-400" />
-                        {actionType === 'REPLACE_NEW' && <Check className="w-4 h-4 text-emerald-400" />}
-                      </div>
-                      <div className="mt-1.5">
-                        <div className="text-xs font-bold font-mono text-emerald-300">เปลี่ยนอะไหล่ใหม่</div>
-                        <div className="text-[10px] text-slate-400 font-thai">รีเซ็ตช็อต 0 · ตัดสต็อกอัตโนมัติ</div>
-                      </div>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setActionType('INSTALL_REGROUND')}
-                      className={`p-3 rounded-xl border text-left flex flex-col justify-between transition-all cursor-pointer min-h-[44px] ${
-                        actionType === 'INSTALL_REGROUND'
-                          ? 'bg-teal-950/90 border-teal-400 text-teal-200 ring-2 ring-teal-500/40 shadow-lg'
-                          : 'bg-slate-900 border-slate-800 text-slate-400 hover:bg-slate-800/80 hover:text-slate-200'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between">
-                        <RefreshCw className="w-4 h-4 text-teal-400" />
-                        {actionType === 'INSTALL_REGROUND' && <Check className="w-4 h-4 text-teal-400" />}
-                      </div>
-                      <div className="mt-1.5">
-                        <div className="text-xs font-bold font-mono text-teal-300">ใส่อะไหล่เจียรแล้ว</div>
-                        <div className="text-[10px] text-slate-400 font-thai">เปลี่ยนชิ้นสำรองที่ลับคมแล้ว</div>
-                      </div>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setActionType('REGRIND')}
-                      className={`p-3 rounded-xl border text-left flex flex-col justify-between transition-all cursor-pointer min-h-[44px] ${
-                        actionType === 'REGRIND'
-                          ? 'bg-amber-950/90 border-amber-400 text-amber-200 ring-2 ring-amber-500/40 shadow-lg'
-                          : 'bg-slate-900 border-slate-800 text-slate-400 hover:bg-slate-800/80 hover:text-slate-200'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between">
-                        <RotateCcw className="w-4 h-4 text-amber-400" />
-                        {actionType === 'REGRIND' && <Check className="w-4 h-4 text-amber-400" />}
-                      </div>
-                      <div className="mt-1.5">
-                        <div className="text-xs font-bold font-mono text-amber-300">ส่งเจียรลับคม (Regrind)</div>
-                        <div className="text-[10px] text-slate-400 font-thai">+1 รอบเจียร & ออกใบงานคิว</div>
-                      </div>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setActionType('BROKEN')}
-                      className={`p-3 rounded-xl border text-left flex flex-col justify-between transition-all cursor-pointer min-h-[44px] ${
-                        actionType === 'BROKEN'
-                          ? 'bg-rose-950/90 border-rose-400 text-rose-200 ring-2 ring-rose-500/40 shadow-lg'
-                          : 'bg-slate-900 border-slate-800 text-slate-400 hover:bg-slate-800/80 hover:text-slate-200'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between">
-                        <AlertOctagon className="w-4 h-4 text-rose-400" />
-                        {actionType === 'BROKEN' && <Check className="w-4 h-4 text-rose-400" />}
-                      </div>
-                      <div className="mt-1.5">
-                        <div className="text-xs font-bold font-mono text-rose-300">แจ้งชำรุด (Broken)</div>
-                        <div className="text-[10px] text-slate-400 font-thai">ขึ้นเตือนสีแดง · ตัดสต็อกอัตโนมัติ</div>
-                      </div>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setActionType('INSPECT_ADJUST')}
-                      className={`p-3 rounded-xl border text-left flex flex-col justify-between transition-all cursor-pointer min-h-[44px] ${
-                        actionType === 'INSPECT_ADJUST'
-                          ? 'bg-sky-950/90 border-sky-400 text-sky-200 ring-2 ring-sky-500/40 shadow-lg'
-                          : 'bg-slate-900 border-slate-800 text-slate-400 hover:bg-slate-800/80 hover:text-slate-200'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between">
-                        <Sliders className="w-4 h-4 text-sky-400" />
-                        {actionType === 'INSPECT_ADJUST' && <Check className="w-4 h-4 text-sky-400" />}
-                      </div>
-                      <div className="mt-1.5">
-                        <div className="text-xs font-bold font-mono text-sky-300">ปรับตั้ง / ตรวจสอบ</div>
-                        <div className="text-[10px] text-slate-400 font-thai">บันทึกเช็คระยะ ไม่รีเซ็ตช็อต</div>
-                      </div>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setActionType('RETROACTIVE_LOG');
-                        setShotInputMode('MANUAL');
-                      }}
-                      className={`p-3 rounded-xl border text-left flex flex-col justify-between transition-all cursor-pointer min-h-[44px] ${
-                        actionType === 'RETROACTIVE_LOG'
-                          ? 'bg-indigo-950/90 border-indigo-400 text-indigo-200 ring-2 ring-indigo-500/40 shadow-lg'
-                          : 'bg-slate-900 border-slate-800 text-slate-400 hover:bg-slate-800/80 hover:text-slate-200'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between">
-                        <History className="w-4 h-4 text-indigo-400" />
-                        {actionType === 'RETROACTIVE_LOG' && <Check className="w-4 h-4 text-indigo-400" />}
-                      </div>
-                      <div className="mt-1.5">
-                        <div className="text-xs font-bold font-mono text-indigo-300">บันทึกประวัติย้อนหลัง</div>
-                        <div className="text-[10px] text-slate-400 font-thai">ลง Log ย้อนหลัง ไม่ทับค่าปัจจุบัน</div>
-                      </div>
-                    </button>
-                  </div>
-                </div>
-
-                {/* Regrind Parameters (if Regrind selected) */}
-                {actionType === 'REGRIND' && (
-                  <div className="grid grid-cols-2 gap-3 bg-amber-950/30 border border-amber-800/50 rounded-xl p-3.5 font-mono text-xs">
-                    <div>
-                      <label className="block text-amber-300 font-bold mb-1">ความหนาเจียรออก (มม.) *</label>
-                      <input
-                        type="number"
-                        step="0.01"
-                        min="0.01"
-                        max="2.00"
-                        value={regrindDepthMm}
-                        onChange={e => setRegrindDepthMm(parseFloat(e.target.value) || 0)}
-                        className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-amber-300 font-bold focus:outline-none focus:border-amber-400"
-                        required
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-amber-300 font-bold mb-1">ความหนาชิมรองชดเชย (มม.) *</label>
-                      <input
-                        type="number"
-                        step="0.01"
-                        min="0.00"
-                        max="2.00"
-                        value={shimThicknessMm}
-                        onChange={e => setShimThicknessMm(parseFloat(e.target.value) || 0)}
-                        className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-amber-300 font-bold focus:outline-none focus:border-amber-400"
-                        required
-                      />
-                    </div>
-                  </div>
-                )}
-
-                {/* Flexible Part Details: Qty, Lot, Serial & Automatic Parts Stock Status */}
-                <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 bg-black/30 border border-white/10 rounded-xl p-3.5 text-xs font-mono items-center">
-                  <div className="sm:col-span-2">
-                    <label className="block text-slate-400 font-bold mb-1">จำนวน (EA)</label>
-                    <input
-                      type="number"
-                      min="1"
-                      max={999}
-                      value={changedQtyInput}
-                      onChange={e => setChangedQtyInput(Math.max(1, parseInt(e.target.value, 10) || 1))}
-                      className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-cyan-300 font-bold tabular-nums focus:outline-none focus:border-cyan-400"
-                    />
-                  </div>
-                  <div className="sm:col-span-3">
-                    <label className="block text-slate-400 font-bold mb-1">Lot อะไหล่</label>
-                    <input
-                      type="text"
-                      value={partLotNumber}
-                      onChange={e => setPartLotNumber(e.target.value)}
-                      placeholder="เช่น LOT-26-01"
-                      className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100 focus:outline-none focus:border-cyan-400"
-                    />
-                  </div>
-                  <div className="sm:col-span-3">
-                    <label className="block text-slate-400 font-bold mb-1">Serial No.</label>
-                    <input
-                      type="text"
-                      value={partSerialNumber}
-                      onChange={e => setPartSerialNumber(e.target.value)}
-                      placeholder="เช่น SN-001 (ถ้ามี)"
-                      className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100 focus:outline-none focus:border-cyan-400"
-                    />
-                  </div>
-                  <div className="sm:col-span-4 flex flex-col justify-center pt-1 sm:pt-4">
-                    {autoDeduct ? (
-                      <div className="text-[11px] font-thai leading-snug">
-                        <div className="font-bold text-emerald-400">
-                          ตัดสต็อก Parts Stock อัตโนมัติ (-{changedQtyInput} EA)
-                        </div>
-                        <div className="text-slate-400 tabular-nums">
-                          {remainingAfterDeduct !== null
-                            ? `คงเหลือหลังบันทึก: ${remainingAfterDeduct.toLocaleString()} EA`
-                            : 'ไม่พบยอดคลัง'}
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="text-[11px] font-thai text-slate-400">
-                        ไม่ตัดสต็อก Parts Stock สำหรับงานประเภทนี้
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                {/* Form Fields: Technician (Plain Input with Last Memory) & Date-Time */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs font-mono">
-                  <div>
-                    <label className="block text-slate-400 font-bold mb-1">ช่างซ่อม / ผู้บันทึก *</label>
-                    <div className="relative">
-                      <UserCheck className="w-4 h-4 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
-                      <input
-                        type="text"
-                        value={technicianName}
-                        onChange={e => setTechnicianName(e.target.value)}
-                        placeholder="ระบุชื่อช่าง..."
-                        className="w-full bg-slate-950 border border-slate-700 rounded-lg pl-8 pr-2.5 py-2 text-slate-100 focus:outline-none focus:border-cyan-400"
-                        required
-                      />
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="block text-slate-400 font-bold mb-1">วัน-เวลาที่ดำเนินการ (เวลาไทย) *</label>
-                    <div className="relative">
-                      <Calendar className="w-4 h-4 text-white absolute left-2.5 top-1/2 -translate-y-1/2" />
-                      <input
-                        type="datetime-local"
-                        value={actionDateTime}
-                        onChange={e => setActionDateTime(e.target.value)}
-                        className="w-full bg-slate-950 border border-slate-600 rounded-lg pl-8 pr-2.5 py-2 text-white focus:outline-none focus:border-cyan-400 [color-scheme:dark]"
-                        required
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                {/* CSS selector 4 area: Empty & Optional Remarks + Evidence Photo */}
-                <div className="space-y-3">
-                  <div>
-                    <label className="block text-slate-400 font-bold mb-1 text-xs font-mono">
-                      หมายเหตุเพิ่มเติม (ไม่บังคับ)
-                    </label>
-                    <textarea
-                      rows={2}
-                      value={remarks}
-                      onChange={e => setRemarks(e.target.value)}
-                      placeholder="พิมพ์หมายเหตุเพิ่มเติม (เว้นว่างได้)..."
-                      className="w-full bg-slate-950 border border-slate-700 rounded-lg p-2.5 text-xs text-slate-100 font-thai focus:outline-none focus:border-cyan-400"
-                    />
-                  </div>
-
-                  {/* Evidence & Damage Photo Upload */}
-                  <div className="pt-2 pb-1 border-t border-slate-800 space-y-2">
-                    <div className="flex items-center justify-between">
-                      <label className="text-xs font-mono font-bold text-slate-300 flex items-center gap-1.5">
-                        <Camera className="w-3.5 h-3.5 text-rose-400" />
-                        <span>แนบรูปถ่ายความเสียหาย / หลักฐานงานซ่อม</span>
-                      </label>
-                      <span className="text-[10px] text-slate-500 font-thai">เปิดดูย้อนหลังได้จากประวัติ</span>
-                    </div>
-
-                    <input
-                      type="file"
-                      ref={cameraInputRef}
-                      accept="image/*"
-                      capture="environment"
-                      className="hidden"
-                      onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        if (file) processImageFile(file);
-                        e.target.value = '';
-                      }}
-                    />
-                    <input
-                      type="file"
-                      ref={fileInputRef}
-                      accept="image/*"
-                      className="hidden"
-                      onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        if (file) processImageFile(file);
-                        e.target.value = '';
-                      }}
-                    />
-
-                    {!damagePhotoUrl ? (
-                      <div
-                        onDragOver={(e) => {
-                          e.preventDefault();
-                          setIsDragOverPhoto(true);
-                        }}
-                        onDragLeave={() => setIsDragOverPhoto(false)}
-                        onDrop={(e) => {
-                          e.preventDefault();
-                          setIsDragOverPhoto(false);
-                          const file = e.dataTransfer.files?.[0];
-                          if (file) processImageFile(file);
-                        }}
-                        className={`border-2 border-dashed rounded-xl p-2.5 text-center transition-all ${
-                          isDragOverPhoto
-                            ? 'border-cyan-400 bg-cyan-950/30'
-                            : 'border-slate-800 bg-slate-950/60 hover:border-slate-700'
-                        }`}
-                      >
-                        {isCompressingPhoto ? (
-                          <div className="flex items-center justify-center gap-2 py-2 text-cyan-400 text-xs font-mono">
-                            <RefreshCw className="w-4 h-4 animate-spin" />
-                            <span>กำลังประมวลผลและบีบอัดรูปภาพ...</span>
-                          </div>
-                        ) : (
-                          <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5">
-                            <button
-                              type="button"
-                              onClick={() => cameraInputRef.current?.click()}
-                              className="w-full sm:w-auto flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-rose-600/90 hover:bg-rose-500 text-white font-mono text-xs font-bold shadow-md active:scale-95 transition-all cursor-pointer min-h-[44px]"
-                            >
-                              <Camera className="w-4 h-4" />
-                              <span>ถ่ายรูปทันที (กล้องมือถือ)</span>
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={() => fileInputRef.current?.click()}
-                              className="w-full sm:w-auto flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-mono text-xs font-bold active:scale-95 transition-all cursor-pointer min-h-[44px]"
-                            >
-                              <UploadCloud className="w-4 h-4 text-cyan-400" />
-                              <span>เลือกจากคลังภาพ / PC</span>
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    ) : (
-                      <div className="bg-slate-950 border border-rose-500/40 rounded-xl p-3 flex items-center justify-between gap-3 shadow-inner">
-                        <div className="flex items-center gap-3">
-                          <div
-                            onClick={() => setActivePhotoModal({
-                              url: damagePhotoUrl,
-                              title: `ภาพความเสียหายตำแหน่ง ${selectedPin.pinCode} (${selectedPin.partName})`,
-                              subtitle: `Line ${selectedLineId} • ${selectedPin.stageName}`,
-                              timestamp: actionDateTime.replace('T', ' '),
-                              technician: technicianName || currentUser.name,
-                              remarks: remarks || 'แนบหลักฐานความเสียหาย'
-                            })}
-                            className="relative w-14 h-14 rounded-lg overflow-hidden border border-slate-700 cursor-pointer group flex-shrink-0 bg-black shadow"
-                          >
-                            <img
-                              src={damagePhotoUrl}
-                              alt="Damage Evidence"
-                              className="w-full h-full object-cover group-hover:scale-105 transition-transform"
-                            />
-                            <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
-                              <ZoomIn className="w-4 h-4 text-white" />
-                            </div>
-                          </div>
-                          <div className="text-xs font-mono">
-                            <div className="text-rose-400 font-bold flex items-center gap-1.5">
-                              <CheckCircle2 className="w-3.5 h-3.5" />
-                              <span>แนบรูปภาพแล้ว (พร้อมบันทึก)</span>
-                            </div>
-                            <p className="text-[11px] text-slate-400 font-thai mt-0.5">คลิกรูปภาพเพื่อดูขนาดเต็ม</p>
-                          </div>
-                        </div>
-
-                        <div className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => setDamagePhotoUrl(null)}
-                            className="p-2 rounded-md bg-rose-950/60 hover:bg-rose-900 border border-rose-800 text-rose-300 text-xs font-mono font-bold flex items-center gap-1 transition-colors cursor-pointer"
-                            title="ลบรูปภาพนี้"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                            <span className="hidden sm:inline">ลบรูป</span>
-                          </button>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                {/* 4. LINKED HISTORY EXPLORER (VIEW / SEARCH / EDIT / DELETE IN MODAL) */}
-                <div className="space-y-2.5 pt-3 border-t border-slate-800">
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
-                    <span className="flex items-center gap-1.5 font-bold text-slate-200">
-                      <History className="w-4 h-4 text-cyan-400" />
-                      <span>ประวัติเชื่อมโยงย้อนหลัง ({selectedPinLinkedLogs.length} รายการ)</span>
-                    </span>
-
-                    <div className="flex items-center gap-1.5 bg-black/40 p-1 rounded-lg border border-white/10">
-                      <button
-                        type="button"
-                        onClick={() => setHistoryModalScope('PIN')}
-                        className={`px-2.5 py-1 rounded text-[10px] font-bold cursor-pointer transition-colors ${
-                          historyModalScope === 'PIN' ? 'bg-cyan-500 text-slate-950' : 'text-slate-400 hover:text-white'
-                        }`}
-                      >
-                        เฉพาะตำแหน่งนี้
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setHistoryModalScope('STAGE')}
-                        className={`px-2.5 py-1 rounded text-[10px] font-bold cursor-pointer transition-colors ${
-                          historyModalScope === 'STAGE' ? 'bg-cyan-500 text-slate-950' : 'text-slate-400 hover:text-white'
-                        }`}
-                      >
-                        ทั้ง Stage นี้
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Search & Filter inside Modal History */}
-                  <div className="flex flex-wrap items-center gap-2">
-                    <div className="relative flex-1 min-w-[160px]">
-                      <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
-                      <input
-                        type="text"
-                        value={historyModalSearch}
-                        onChange={e => setHistoryModalSearch(e.target.value)}
-                        placeholder="ค้นหาช่าง, Lot, สาเหตุ..."
-                        className="w-full bg-slate-950 border border-slate-700 rounded-lg pl-8 pr-2.5 py-1.5 text-[11px] font-mono text-slate-200 placeholder:text-slate-500 focus:outline-none focus:border-cyan-400"
-                      />
-                    </div>
-                    <select
-                      value={historyModalActionFilter}
-                      onChange={e => setHistoryModalActionFilter(e.target.value)}
-                      className="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-[11px] font-mono text-slate-200 focus:outline-none focus:border-cyan-400 cursor-pointer"
-                    >
-                      <option value="ALL">ทุกประเภท</option>
-                      <option value="REPLACE_NEW">เปลี่ยนใหม่</option>
-                      <option value="INSTALL_REGROUND">ใส่อะไหล่เจียร</option>
-                      <option value="REGRIND">ส่งเจียร</option>
-                      <option value="BROKEN">แจ้งชำรุด</option>
-                      <option value="INSPECT_ADJUST">ปรับตั้ง/ตรวจ</option>
-                      <option value="RETROACTIVE_LOG">บันทึกย้อนหลัง</option>
-                    </select>
-                  </div>
-
-                  <div className="space-y-2 max-h-60 overflow-y-auto custom-scrollbar pr-1">
-                    {selectedPinLinkedLogs.length > 0 ? (
-                      selectedPinLinkedLogs.map((log) => {
-                        const isEditing = editingHistoryId === log.id;
-                        const isConfirmingDelete = confirmDeleteHistoryId === log.id;
-
-                        return (
-                          <div
-                            key={log.id}
-                            className="bg-slate-950/80 border border-slate-800 rounded-xl p-2.5 text-[11px] font-mono space-y-2"
-                          >
-                            {isEditing && editHistoryDraft ? (
-                              <div className="space-y-2">
-                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                                  <div>
-                                    <label className="text-[10px] text-slate-400 block">วัน-เวลา</label>
-                                    <input
-                                      type="datetime-local"
-                                      value={editHistoryDraft.dateTime.replace(' ', 'T').slice(0, 16)}
-                                      onChange={e => setEditHistoryDraft({ ...editHistoryDraft, dateTime: e.target.value })}
-                                      className="w-full bg-black border border-cyan-500/50 rounded px-2 py-1 text-[11px] text-white [color-scheme:dark]"
-                                    />
-                                  </div>
-                                  <div>
-                                    <label className="text-[10px] text-slate-400 block">Shot เครื่อง</label>
-                                    <input
-                                      type="number"
-                                      min="0"
-                                      value={editHistoryDraft.machineShot}
-                                      onChange={e => setEditHistoryDraft({ ...editHistoryDraft, machineShot: parseInt(e.target.value, 10) || 0 })}
-                                      className="w-full bg-black border border-cyan-500/50 rounded px-2 py-1 text-[11px] text-cyan-300 tabular-nums"
-                                    />
-                                  </div>
-                                  <div>
-                                    <label className="text-[10px] text-slate-400 block">Shot ใช้งานจริง</label>
-                                    <input
-                                      type="number"
-                                      min="0"
-                                      value={editHistoryDraft.pinShot}
-                                      onChange={e => setEditHistoryDraft({ ...editHistoryDraft, pinShot: parseInt(e.target.value, 10) || 0 })}
-                                      className="w-full bg-black border border-cyan-500/50 rounded px-2 py-1 text-[11px] text-emerald-300 tabular-nums"
-                                    />
-                                  </div>
-                                </div>
-                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                                  <div>
-                                    <label className="text-[10px] text-slate-400 block">ช่างผู้บันทึก</label>
-                                    <input
-                                      type="text"
-                                      value={editHistoryDraft.technician}
-                                      onChange={e => setEditHistoryDraft({ ...editHistoryDraft, technician: e.target.value })}
-                                      className="w-full bg-black border border-slate-700 rounded px-2 py-1 text-[11px] text-white"
-                                    />
-                                  </div>
-                                  <div>
-                                    <label className="text-[10px] text-slate-400 block">Lot / Serial</label>
-                                    <input
-                                      type="text"
-                                      value={editHistoryDraft.lotNumber}
-                                      onChange={e => setEditHistoryDraft({ ...editHistoryDraft, lotNumber: e.target.value })}
-                                      className="w-full bg-black border border-slate-700 rounded px-2 py-1 text-[11px] text-white"
-                                    />
-                                  </div>
-                                </div>
-                                <div>
-                                  <label className="text-[10px] text-slate-400 block">สาเหตุ / หมายเหตุ</label>
-                                  <input
-                                    type="text"
-                                    value={editHistoryDraft.remarks}
-                                    onChange={e => setEditHistoryDraft({ ...editHistoryDraft, remarks: e.target.value })}
-                                    className="w-full bg-black border border-slate-700 rounded px-2 py-1 text-[11px] text-white font-thai"
-                                  />
-                                </div>
-                                <div className="flex justify-end gap-2 pt-1">
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setEditingHistoryId(null);
-                                      setEditHistoryDraft(null);
-                                    }}
-                                    className="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 text-[10px] cursor-pointer"
-                                  >
-                                    ยกเลิก
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => handleSaveEditedHistoryEntry(log)}
-                                    className="px-3.5 py-1.5 rounded-lg bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-black text-[11px] border border-emerald-200 shadow-[0_0_12px_rgba(16,185,129,0.45)] flex items-center gap-1.5 cursor-pointer active:scale-95 transition-all"
-                                  >
-                                    <Save className="w-3.5 h-3.5 stroke-[2.5]" />
-                                    <span>{isTH ? 'บันทึกการแก้ไข' : isKO ? '수정 저장' : 'Save Changes'}</span>
-                                  </button>
-                                </div>
-                              </div>
-                            ) : (
-                              <>
-                                <div className="flex flex-wrap items-center justify-between gap-2">
-                                  <div className="flex items-center gap-2 flex-wrap">
-                                    <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${getActionBadgeStyle(log.actionType)}`}>
-                                      {getLocalizedActionLabel(log.actionType, language)}
-                                    </span>
-                                    {historyModalScope === 'STAGE' && (
-                                      <span className="text-cyan-300 font-bold">{log.pinCode}</span>
-                                    )}
-                                    <span className="text-slate-200 font-thai">{log.remarks}</span>
-                                    {log.lotNumber && (
-                                      <span className="text-[10px] text-amber-300">Lot: {log.lotNumber}</span>
-                                    )}
-                                    {log.photoUrl && (
-                                      <button
-                                        type="button"
-                                        onClick={(e) => {
-                                          e.stopPropagation();
-                                          setActivePhotoModal({
-                                            url: log.photoUrl!,
-                                            title: `หลักฐานความเสียหาย: ${log.partName} (${log.pinCode})`,
-                                            subtitle: `Line ${log.lineId} • ${log.stageName}`,
-                                            timestamp: log.dateTime,
-                                            technician: log.technician,
-                                            remarks: log.remarks
-                                          });
-                                        }}
-                                        className="px-1.5 py-0.5 rounded bg-rose-950/80 border border-rose-500/50 text-rose-300 text-[10px] font-bold flex items-center gap-1 hover:bg-rose-900 transition-colors cursor-pointer"
-                                      >
-                                        <Camera className="w-3 h-3 text-rose-400" />
-                                        <span>ดูรูป</span>
-                                      </button>
-                                    )}
-                                  </div>
-
-                                  <div className="flex items-center gap-1.5">
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        setConfirmDeleteHistoryId(null);
-                                        setEditingHistoryId(log.id);
-                                        setEditHistoryDraft({
-                                          dateTime: log.dateTime || getLocalDateTimeInputValue(),
-                                          machineShot: log.machineShot || 0,
-                                          pinShot: log.pinShot || 0,
-                                          technician: log.technician || '',
-                                          lotNumber: log.lotNumber || '',
-                                          remarks: log.remarks || ''
-                                        });
-                                      }}
-                                      title="แก้ไขรายการนี้"
-                                      className="p-1 rounded bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700 cursor-pointer"
-                                    >
-                                      <Edit3 className="w-3 h-3" />
-                                    </button>
-                                    {isConfirmingDelete ? (
-                                      <div className="flex items-center gap-1">
-                                        <button
-                                          type="button"
-                                          onClick={() => {
-                                            handleDeleteLog(log.id, log.linkedReplacementId);
-                                            setConfirmDeleteHistoryId(null);
-                                          }}
-                                          className="px-2 py-0.5 rounded bg-rose-600 hover:bg-rose-500 text-white text-[10px] font-bold cursor-pointer"
-                                        >
-                                          ยืนยันลบ
-                                        </button>
-                                        <button
-                                          type="button"
-                                          onClick={() => setConfirmDeleteHistoryId(null)}
-                                          className="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 text-[10px] cursor-pointer"
-                                        >
-                                          ยกเลิก
-                                        </button>
-                                      </div>
-                                    ) : (
-                                      <button
-                                        type="button"
-                                        onClick={() => setConfirmDeleteHistoryId(log.id)}
-                                        title="ลบรายการนี้"
-                                        className="p-1 rounded bg-rose-950/60 hover:bg-rose-900 text-rose-300 border border-rose-800/70 cursor-pointer"
-                                      >
-                                        <Trash2 className="w-3 h-3" />
-                                      </button>
-                                    )}
-                                  </div>
-                                </div>
-
-                                <div className="text-slate-400 text-[10px] flex flex-wrap items-center gap-x-2 gap-y-0.5 tabular-nums">
-                                  <span>Shot เครื่อง: <b className="text-cyan-300">{formatShots(log.machineShot)}</b></span>
-                                  <span>·</span>
-                                  <span>ใช้งาน: <b className="text-emerald-400">{formatShots(log.pinShot)}</b></span>
-                                  <span>·</span>
-                                  <span>{log.dateTime}</span>
-                                  <span>·</span>
-                                  <span className="text-slate-300">{log.technician}</span>
-                                  {log.changedQty && log.changedQty > 1 && (
-                                    <>
-                                      <span>·</span>
-                                      <span className="text-amber-300">{log.changedQty} EA</span>
-                                    </>
-                                  )}
-                                  {log.updatedAt && (
-                                    <span className="text-slate-500">(แก้ไขแล้ว)</span>
-                                  )}
-                                </div>
-                              </>
-                            )}
-                          </div>
-                        );
-                      })
-                    ) : (
-                      <div className="text-center py-3 text-xs text-slate-500 font-thai bg-black/25 rounded-xl border border-white/5">
-                        ยังไม่มีประวัติการซ่อมบำรุงสำหรับ{historyModalScope === 'PIN' ? 'ตำแหน่งนี้' : ' Stage นี้'}
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                {/* Modal Buttons (Sticky on mobile for seamless tap accessibility) */}
-                <div className="sticky bottom-0 sm:static bg-slate-900/95 sm:bg-transparent -mx-4 -mb-4 p-4 sm:p-0 sm:mx-0 sm:mb-0 flex items-center justify-end gap-3 pt-3 border-t border-white/10 z-10 backdrop-blur-md">
-                  <button
-                    type="button"
-                    onClick={() => setSelectedPin(null)}
-                    className="flex-1 sm:flex-initial liquid-pill px-5 py-2.5 rounded-full bg-white/[0.06] hover:bg-white/[0.12] text-slate-300 hover:text-white text-xs font-mono font-bold border border-white/10 active:scale-95 cursor-pointer min-h-[44px]"
-                  >
-                    ยกเลิก
-                  </button>
-                  <button
-                    type="submit"
-                    className="flex-1 sm:flex-initial liquid-pill px-6 py-2.5 rounded-full bg-emerald-400 hover:bg-emerald-300 text-slate-950 text-xs sm:text-sm font-mono font-black shadow-[0_0_24px_rgba(16,185,129,0.55)] border-2 border-emerald-200 flex items-center justify-center gap-2 active:scale-95 cursor-pointer min-h-[44px] transition-all"
-                  >
-                    <Save className="w-4 h-4 stroke-[2.5]" />
-                    <span>
-                      {isTH
-                        ? 'บันทึกข้อมูลและเชื่อมโยงประวัติ'
-                        : isKO
-                        ? '저장 및 이력 연동'
-                        : 'Save & Link History'}
-                    </span>
-                  </button>
-                </div>
-              </form>
-            </div>
-          </div>
-        );
-      })()}
+      {/* Unified replacement popup below handles both 1 and multiple selected positions */}
 
       {/* ======================================================== */}
       {/* 3.5 SWAP ENTIRE STAGE MODAL (BATCH UPDATE / MAINTENANCE) */}
@@ -3408,13 +2386,23 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
                 </div>
                 <div>
                   <h3 className="text-base font-bold text-white font-mono flex items-center gap-2">
-                    <span>เปลี่ยน/เจียรบำรุงยกชุด — {getCleanStageName(selectedStageForSwap.stageName)}</span>
+                    <span>
+                      {isTH
+                        ? `เปลี่ยน/เจียรบำรุงยกชุด — ${getCleanStageName(selectedStageForSwap.stageName)}`
+                        : isKO
+                        ? `스테이지 전체 교체/연마 — ${getCleanStageName(selectedStageForSwap.stageName)}`
+                        : `Full Stage Swap / Regrind — ${getCleanStageName(selectedStageForSwap.stageName)}`}
+                    </span>
                     <span className="text-xs px-2.5 py-0.5 rounded-full bg-cyan-950/80 text-cyan-300 border border-cyan-500/40 font-mono">
                       Line {selectedLineId}
                     </span>
                   </h3>
                   <div className="text-xs text-slate-400 font-thai">
-                    1 Set = {selectedStageForSwap.totalPins} ชิ้น • พาร์ทหลัก: {selectedStageForSwap.partName} ({selectedStageForSwap.partCode})
+                    {isTH
+                      ? `1 Set = ${selectedStageForSwap.totalPins} ชิ้น • พาร์ทหลัก: ${selectedStageForSwap.partName} (${selectedStageForSwap.partCode})`
+                      : isKO
+                      ? `1 Set = ${selectedStageForSwap.totalPins} EA • 기본 부품: ${selectedStageForSwap.partName} (${selectedStageForSwap.partCode})`
+                      : `1 Set = ${selectedStageForSwap.totalPins} EA • Part: ${selectedStageForSwap.partName} (${selectedStageForSwap.partCode})`}
                   </div>
                 </div>
               </div>
@@ -3433,7 +2421,13 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
               <div className="flex items-center justify-between flex-wrap gap-2">
                 <label className="text-xs font-bold text-cyan-300 uppercase flex items-center gap-2">
                   <Gauge className="w-4 h-4 text-cyan-400 animate-pulse" />
-                  <span>บันทึกเลขมิเตอร์ช็อตเครื่องล่าสุด ณ ขณะซ่อมยกชุด (MANDATORY MACHINE SHOT) *</span>
+                  <span>
+                    {isTH
+                      ? 'บันทึกเลขมิเตอร์ช็อตเครื่องล่าสุด ณ ขณะซ่อมยกชุด (MANDATORY MACHINE SHOT) *'
+                      : isKO
+                      ? '스테이지 일괄 작업 시 최신 설비 타수 입력 (필수) *'
+                      : 'Latest Machine Shot at Full Stage Maintenance (Mandatory) *'}
+                  </span>
                 </label>
                 <button
                   type="button"
@@ -3445,7 +2439,8 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
                   className="liquid-pill px-3 py-1 rounded-full bg-blue-900/60 hover:bg-blue-800/80 text-[11px] text-cyan-200 border border-blue-400/50 flex items-center gap-1.5 active:scale-95 cursor-pointer"
                 >
                   <RefreshCw className="w-3 h-3" />
-                  ดึงจากมิเตอร์สด ({formatShots(storageService.getLineMonitoring(selectedLineId)?.machineShotTotal || 0)})
+                  {isTH ? 'ดึงจากมิเตอร์สด' : isKO ? '실시간 타수 가져오기' : 'Fetch Live Meter'} (
+                  {formatShots(storageService.getLineMonitoring(selectedLineId)?.machineShotTotal || 0)})
                 </button>
               </div>
 
@@ -3456,12 +2451,22 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
                     min="0"
                     value={Number.isNaN(swapMachineShotInput) ? '' : swapMachineShotInput}
                     onChange={e => setSwapMachineShotInput(Math.max(0, parseInt(e.target.value, 10) || 0))}
-                    placeholder="กรอกเลขช็อตเครื่องล่าสุด..."
+                    placeholder={
+                      isTH
+                        ? 'กรอกเลขช็อตเครื่องล่าสุด...'
+                        : isKO
+                        ? '최신 설비 타수 입력...'
+                        : 'Enter latest machine shot...'
+                    }
                     className="liquid-input w-full rounded-xl px-3.5 py-2 text-base text-cyan-200 font-mono font-bold focus:outline-none focus:ring-2 focus:ring-cyan-400"
                     required
                   />
                   <div className="text-[10px] text-slate-400 mt-1 font-thai">
-                    * จำเป็นต้องบันทึก Shot ล่าสุดของเครื่องเพื่อให้ช็อตสะสมใน Stage นี้เริ่มนับใหม่จากจุดนี้อย่างถูกต้องทั้งชุดพร้อมกัน
+                    {isTH
+                      ? '* จำเป็นต้องบันทึก Shot ล่าสุดของเครื่องเพื่อให้ช็อตสะสมใน Stage นี้เริ่มนับใหม่จากจุดนี้อย่างถูกต้องทั้งชุดพร้อมกัน'
+                      : isKO
+                      ? '* 이 스테이지의 모든 위치가 이 타수를 기준으로 정확히 재계산되도록 최신 설비 타수를 입력하세요'
+                      : '* Required so accumulated shot counters across all positions in this stage reset cleanly from this machine shot'}
                   </div>
                 </div>
               </div>
@@ -3472,10 +2477,20 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
               <div>
                 <div className="text-[10px] text-slate-400 uppercase font-bold">STAGE CAPACITY / SIZE</div>
                 <div className="text-sm font-bold text-slate-200 mt-1 font-thai">
-                  จำนวนพาร์ท: <span className="text-cyan-300 font-bold">{selectedStageForSwap.totalPins} ชิ้น</span> ({selectedStageForSwap.cols} คอลัมน์ × {selectedStageForSwap.rows} แถว)
+                  {isTH ? (
+                    <>จำนวนพาร์ท: <span className="text-cyan-300 font-bold">{selectedStageForSwap.totalPins} ชิ้น</span> ({selectedStageForSwap.cols} คอลัมน์ × {selectedStageForSwap.rows} แถว)</>
+                  ) : isKO ? (
+                    <>부품 수량: <span className="text-cyan-300 font-bold">{selectedStageForSwap.totalPins} EA</span> ({selectedStageForSwap.cols}열 × {selectedStageForSwap.rows}행)</>
+                  ) : (
+                    <>Total Parts: <span className="text-cyan-300 font-bold">{selectedStageForSwap.totalPins} EA</span> ({selectedStageForSwap.cols} Cols × {selectedStageForSwap.rows} Rows)</>
+                  )}
                 </div>
                 <div className="text-slate-400 text-[10px] mt-1 font-thai">
-                  ระบบจะอัปเดตสถานะและตั้งค่าช็อตสะสมสำหรับทุกตำแหน่งใน Stage นี้เป็น 0 ช็อต
+                  {isTH
+                    ? 'ระบบจะอัปเดตสถานะและตั้งค่าช็อตสะสมสำหรับทุกตำแหน่งใน Stage นี้เป็น 0 ช็อต'
+                    : isKO
+                    ? '이 스테이지 내 모든 위치의 상태가 업데이트되고 누적 타수가 0으로 초기화됩니다'
+                    : 'All positions in this stage will be updated and reset to 0 accumulated shots'}
                 </div>
               </div>
 
@@ -3483,7 +2498,13 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
                 <div className="border-t sm:border-t-0 sm:border-l border-slate-800 pl-0 sm:pl-3 pt-2 sm:pt-0 flex flex-col justify-center">
                   <div className="text-[10px] text-emerald-400 uppercase font-bold mb-1">PARTS STOCK AUTO DEDUCTION</div>
                   <p className="text-[11px] text-slate-300 font-thai leading-snug">
-                    ตัดสต็อก Parts Stock อัตโนมัติ <span className="text-emerald-400 font-bold">-{selectedStageForSwap.totalPins} EA</span> เมื่อบันทึกเปลี่ยนอะไหล่ใหม่ยก Stage
+                    {isTH ? (
+                      <>ตัดสต็อก Parts Stock อัตโนมัติ <span className="text-emerald-400 font-bold">-{selectedStageForSwap.totalPins} EA</span> เมื่อบันทึกเปลี่ยนอะไหล่ใหม่ยก Stage</>
+                    ) : isKO ? (
+                      <>스테이지 전체 교체 저장 시 재고 자동 차감: <span className="text-emerald-400 font-bold">-{selectedStageForSwap.totalPins} EA</span></>
+                    ) : (
+                      <>Automatically deduct <span className="text-emerald-400 font-bold">-{selectedStageForSwap.totalPins} EA</span> from Parts Stock upon saving</>
+                    )}
                   </p>
                 </div>
               )}
@@ -3501,7 +2522,11 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
             >
               <div className="space-y-1.5">
                 <label className="block text-xs font-bold text-slate-300 uppercase font-mono">
-                  เลือกการดำเนินการสำหรับทั้ง Stage *
+                  {isTH
+                    ? 'เลือกการดำเนินการสำหรับทั้ง Stage *'
+                    : isKO
+                    ? '스테이지 전체 작업 유형 선택 *'
+                    : 'Select Action for Entire Stage *'}
                 </label>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   {/* 1. เปลี่ยนอะไหล่ใหม่ (Replace New) */}
@@ -3519,8 +2544,20 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
                       {swapActionType === 'REPLACE_NEW' && <Check className="w-4 h-4 text-emerald-400" />}
                     </div>
                     <div className="mt-2.5">
-                      <div className="text-xs font-bold font-mono text-emerald-300">เปลี่ยนพาร์ทใหม่ยกบล็อก (Replace New)</div>
-                      <div className="text-[10px] text-slate-400 font-thai">บันทึกประวัติเปลี่ยนใหม่ & เริ่มนับชีวิตจาก 0 ช็อต</div>
+                      <div className="text-xs font-bold font-mono text-emerald-300">
+                        {isTH
+                          ? 'เปลี่ยนพาร์ทใหม่ยกบล็อก (Replace New)'
+                          : isKO
+                          ? '스테이지 전체 신품 교체 (Replace New)'
+                          : 'Replace Entire Stage (New Parts)'}
+                      </div>
+                      <div className="text-[10px] text-slate-400 font-thai">
+                        {isTH
+                          ? 'บันทึกประวัติเปลี่ยนใหม่ & เริ่มนับชีวิตจาก 0 ช็อต'
+                          : isKO
+                          ? '신품 교체 이력 등록 및 0타수부터 수명 재시작'
+                          : 'Log full replacement & reset shot count to 0'}
+                      </div>
                     </div>
                   </button>
 
@@ -3539,8 +2576,20 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
                       {swapActionType === 'REGRIND' && <Check className="w-4 h-4 text-amber-400" />}
                     </div>
                     <div className="mt-2.5">
-                      <div className="text-xs font-bold font-mono text-amber-300">ส่งเจียรลับคมยกชุด (Batch Regrind)</div>
-                      <div className="text-[10px] text-slate-400 font-thai">บวกรอบเจียรสะสม +1 & เริ่มนับช็อตรอบเจียรใหม่จาก 0</div>
+                      <div className="text-xs font-bold font-mono text-amber-300">
+                        {isTH
+                          ? 'ส่งเจียรลับคมยกชุด (Batch Regrind)'
+                          : isKO
+                          ? '스테이지 전체 연마 (Batch Regrind)'
+                          : 'Send Entire Stage to Regrind'}
+                      </div>
+                      <div className="text-[10px] text-slate-400 font-thai">
+                        {isTH
+                          ? 'บวกรอบเจียรสะสม +1 & เริ่มนับช็อตรอบเจียรใหม่จาก 0'
+                          : isKO
+                          ? '연마 횟수 +1 추가 및 연마 주기 타수 0 초기화'
+                          : 'Increment regrind cycle +1 & reset cycle shot to 0'}
+                      </div>
                     </div>
                   </button>
                 </div>
@@ -3550,7 +2599,9 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
               {swapActionType === 'REGRIND' && (
                 <div className="grid grid-cols-2 gap-3 bg-amber-950/30 border border-amber-800/50 rounded-xl p-3.5 font-mono text-xs">
                   <div>
-                    <label className="block text-amber-300 font-bold mb-1">ความหนาเจียรออก (มม.) *</label>
+                    <label className="block text-amber-300 font-bold mb-1">
+                      {isTH ? 'ความหนาเจียรออก (มม.) *' : isKO ? '연마 깊이 (mm) *' : 'Grind Depth (mm) *'}
+                    </label>
                     <input
                       type="number"
                       step="0.01"
@@ -3563,7 +2614,9 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
                     />
                   </div>
                   <div>
-                    <label className="block text-amber-300 font-bold mb-1">ความหนาชิมรองชดเชย (มม.) *</label>
+                    <label className="block text-amber-300 font-bold mb-1">
+                      {isTH ? 'ความหนาชิมรองชดเชย (มม.) *' : isKO ? '심 두께 보정 (mm) *' : 'Shim Thickness (mm) *'}
+                    </label>
                     <input
                       type="number"
                       step="0.01"
@@ -3581,14 +2634,16 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
               {/* Form Fields: Technician, Date-Time, Remarks */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs font-mono">
                 <div>
-                  <label className="block text-slate-400 font-bold mb-1">ช่างซ่อม / ผู้บันทึกยกบล็อก *</label>
+                  <label className="block text-slate-400 font-bold mb-1">
+                    {isTH ? 'ช่างซ่อม / ผู้บันทึกยกบล็อก *' : isKO ? '작업자 / 기록자 *' : 'Technician / Operator *'}
+                  </label>
                   <div className="relative">
                     <UserCheck className="w-4 h-4 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
                     <input
                       type="text"
                       value={swapTechnicianName}
                       onChange={e => setSwapTechnicianName(e.target.value)}
-                      placeholder="ระบุชื่อช่าง..."
+                      placeholder={isTH ? 'ระบุชื่อช่าง...' : isKO ? '작업자 이름 입력...' : 'Enter technician name...'}
                       className="w-full bg-slate-950 border border-slate-700 rounded pl-8 pr-2.5 py-1.5 text-slate-100 focus:outline-none focus:border-cyan-400"
                       required
                     />
@@ -3596,7 +2651,9 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
                 </div>
 
                 <div>
-                  <label className="block text-slate-400 font-bold mb-1">วัน-เวลาดำเนินการ *</label>
+                  <label className="block text-slate-400 font-bold mb-1">
+                    {isTH ? 'วัน-เวลาดำเนินการ *' : isKO ? '작업 일시 *' : 'Date & Time *'}
+                  </label>
                   <div className="relative">
                     <Calendar className="w-4 h-4 text-white absolute left-2.5 top-1/2 -translate-y-1/2" />
                     <input
@@ -3612,13 +2669,13 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
 
               <div>
                 <label className="block text-slate-400 font-bold mb-1 text-xs font-mono">
-                  หมายเหตุเพิ่มเติม (ไม่บังคับ)
+                  {isTH ? 'หมายเหตุเพิ่มเติม (ไม่บังคับ)' : isKO ? '추가 비고 (선택)' : 'Additional Remarks (Optional)'}
                 </label>
                 <textarea
                   rows={2}
                   value={swapRemarks}
                   onChange={e => setSwapRemarks(e.target.value)}
-                  placeholder="พิมพ์หมายเหตุเพิ่มเติม (เว้นว่างได้)..."
+                  placeholder={isTH ? 'พิมพ์หมายเหตุเพิ่มเติม (เว้นว่างได้)...' : isKO ? '비고 입력 (선택 사항)...' : 'Enter optional remarks...'}
                   className="w-full bg-slate-950 border border-slate-700 rounded p-2 text-xs text-slate-100 font-thai focus:outline-none focus:border-cyan-400"
                 />
               </div>
@@ -3630,7 +2687,7 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
                   onClick={() => setSelectedStageForSwap(null)}
                   className="liquid-pill px-5 py-2.5 rounded-full bg-white/[0.06] hover:bg-white/[0.12] text-slate-300 hover:text-white text-xs font-mono font-bold border border-white/10 active:scale-95 cursor-pointer"
                 >
-                  ยกเลิก
+                  {isTH ? 'ยกเลิก' : isKO ? '취소' : 'Cancel'}
                 </button>
                 <button
                   type="submit"
@@ -3987,49 +3044,42 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
       )}
 
       {/* ======================================================== */}
-      {/* FLOATING ACTION BAR FOR MULTI-SELECT BATCH REPLACEMENT   */}
-      {/* (Visible strictly in 2D DIE LAYOUT view, hidden in Log) */}
+      {/* FLOATING ACTION BAR FOR ALWAYS-ON MULTI-SELECT           */}
+      {/* (Visible strictly in 2D DIE LAYOUT when >= 1 pin chosen) */}
       {/* ======================================================== */}
-      {viewMode === 'DIE_LAYOUT' && multiSelectMode && selectedPinIds.length > 0 && (
-        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 bg-slate-950/95 border-2 border-emerald-400/70 shadow-[0_12px_40px_rgba(0,0,0,0.85)] rounded-2xl px-5 sm:px-6 py-3 flex items-center gap-3 sm:gap-4 animate-slideUp backdrop-blur-md">
+      {viewMode === 'DIE_LAYOUT' && selectedPinIds.length > 0 && (
+        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 bg-slate-950/95 border-2 border-emerald-400/70 shadow-[0_12px_40px_rgba(0,0,0,0.85)] rounded-2xl px-4 sm:px-6 py-3 flex items-center gap-3 sm:gap-4 animate-slideUp backdrop-blur-md">
           <div className="flex items-center gap-2 text-emerald-300 font-mono text-xs font-bold whitespace-nowrap">
             <CheckSquare className="w-4 h-4 text-emerald-400" />
             <span>
               {isTH ? (
-                <>เลือกแล้ว <b className="text-white text-sm">{selectedPinIds.length}</b> ตำแหน่ง</>
+                <>เลือกแล้ว <b className="text-white text-sm tabular-nums">{selectedPinIds.length}</b> ตำแหน่ง</>
               ) : isKO ? (
-                <>선택됨 <b className="text-white text-sm">{selectedPinIds.length}</b>개 위치</>
+                <>선택됨 <b className="text-white text-sm tabular-nums">{selectedPinIds.length}</b>개 위치</>
               ) : (
-                <>Selected <b className="text-white text-sm">{selectedPinIds.length}</b> positions</>
+                <>Selected <b className="text-white text-sm tabular-nums">{selectedPinIds.length}</b> position(s)</>
               )}
             </span>
           </div>
           <div className="h-5 w-px bg-white/20"></div>
           <button
             type="button"
-            onClick={() => {
-              setBatchTechnician('');
-              setBatchLotNumber('');
-              setBatchRemarks('');
-              setBatchPhotoUrl(null);
-              setBatchActionDateTime(getLocalDateTimeInputValue());
-              setIsBatchModalOpen(true);
-            }}
+            onClick={openUnifiedReplacementModal}
             className="px-5 py-2.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 text-xs sm:text-sm font-black font-thai flex items-center gap-2 cursor-pointer shadow-[0_0_24px_rgba(16,185,129,0.55)] border-2 border-emerald-200 active:scale-95 transition-all whitespace-nowrap"
           >
             <Save className="w-4 h-4 stroke-[2.5]" />
             <span>
               {isTH
-                ? 'บันทึกเปลี่ยนหลายตำแหน่งพร้อมกัน (Batch Replace)'
+                ? `บันทึกเปลี่ยนอะไหล่ / ซ่อมบำรุง (${selectedPinIds.length})`
                 : isKO
-                ? '선택 위치 일괄 교체 저장 (Batch Replace)'
-                : 'Save Batch Replacement'}
+                ? `교체/점검 기록 저장 (${selectedPinIds.length})`
+                : `Record Replacement (${selectedPinIds.length})`}
             </span>
           </button>
           <button
             type="button"
             onClick={() => setSelectedPinIds([])}
-            className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white text-xs font-thai cursor-pointer transition-all whitespace-nowrap"
+            className="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-slate-200 text-xs font-thai cursor-pointer transition-all whitespace-nowrap"
           >
             {isTH ? 'ล้างการเลือก' : isKO ? '선택 해제' : 'Clear'}
           </button>
@@ -4037,157 +3087,1034 @@ export const InteractiveDieLayoutView: React.FC<InteractiveDieLayoutViewProps> =
       )}
 
       {/* ======================================================== */}
-      {/* BATCH REPLACEMENT MODAL FOR MULTI-SELECTED PINS */}
+      {/* UNIFIED COLORFUL REPLACEMENT MODAL (1 OR N POSITIONS)    */}
       {/* ======================================================== */}
-      {isBatchModalOpen && (
-        <div className="fixed inset-0 bg-black/80 backdrop-blur-md z-50 flex items-center justify-center p-4 animate-fadeIn">
-          <div className="bg-[#090d16] border border-cyan-500/40 rounded-3xl max-w-2xl w-full max-h-[90vh] overflow-y-auto shadow-2xl p-6 space-y-5 animate-scaleUp">
-            <div className="flex items-center justify-between border-b border-white/10 pb-4">
-              <div>
-                <h3 className="text-base font-bold text-white font-mono flex items-center gap-2">
-                  <Wrench className="w-5 h-5 text-cyan-400" />
-                  <span>บันทึกเปลี่ยนหลายตำแหน่งพร้อมกัน (Batch Replacement)</span>
-                </h3>
-                <p className="text-xs text-cyan-300 font-mono mt-1">
-                  Line {selectedLineId} • เลือกแล้ว <b className="text-white">{selectedPinIds.length}</b> ตำแหน่ง
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsBatchModalOpen(false)}
-                className="p-2 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white cursor-pointer transition-colors"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
+      {isBatchModalOpen && selectedPinsList.length > 0 && (() => {
+        const isSinglePin = selectedPinsList.length === 1;
+        const primaryPin = selectedPinsList[0];
+        const stocks = storageService.getSpareStocks();
+        const lineConfigs = storageService.getLineConfigs();
+        const activeLineCfg = lineConfigs.find(c => c.lineId === selectedLineId);
+        const lineMonitoring = storageService.getLineMonitoring(selectedLineId);
 
-            {/* List of selected pins preview */}
-            <div className="space-y-1.5">
-              <label className="text-xs font-mono text-slate-400 uppercase tracking-wider block">
-                ตำแหน่งที่เลือก ({selectedPinIds.length} รายการ):
-              </label>
-              <div className="max-h-28 overflow-y-auto bg-black/40 rounded-xl p-2.5 border border-white/10 flex flex-wrap gap-1.5 font-mono text-xs">
-                {selectedPinIds.map(id => {
-                  const p = pins.find(pin => pin.id === id);
-                  if (!p) return null;
-                  return (
-                    <span key={id} className="px-2 py-1 rounded bg-cyan-950/80 border border-cyan-500/40 text-cyan-300 flex items-center gap-1.5">
-                      <b>{p.pinCode}</b>
-                      <span className="text-slate-400 text-[10px]">({p.partName})</span>
+        let resolvedStockPartCode = primaryPin.partCode;
+        if (!stocks.some(s => s.partCode === resolvedStockPartCode)) {
+          const liveItem = lineMonitoring?.items?.find(it =>
+            isPartMatchingInteractiveStage(it, primaryPin.partCode, primaryPin.stageName)
+          );
+          if (liveItem?.partCode) {
+            resolvedStockPartCode = liveItem.partCode;
+          } else {
+            const matchedPm = storageService.getPartMasters().find(pm => {
+              const linesList = ((pm as any).applicableLines || []) as ProductionLineId[];
+              const lineOk = linesList.length === 0 || linesList.includes(selectedLineId);
+              return (
+                lineOk &&
+                isPartMatchingInteractiveStage(
+                  { partCode: pm.partCode, partName: pm.partName, stagePunchDie: pm.stageName },
+                  primaryPin.partCode,
+                  primaryPin.stageName
+                )
+              );
+            });
+            if (matchedPm?.partCode) {
+              resolvedStockPartCode = matchedPm.partCode;
+            }
+          }
+        }
+
+        const lineMatrixQty = activeLineCfg?.stockQuantities?.[resolvedStockPartCode];
+        const lineStockEntry = stocks.find(s => s.partCode === `${selectedLineId}-${resolvedStockPartCode}`);
+        const globalStockEntry = stocks.find(s => s.partCode === resolvedStockPartCode);
+        const availableStockQty: number | null =
+          lineMatrixQty !== undefined
+            ? lineMatrixQty
+            : lineStockEntry
+            ? (lineStockEntry.availableQuantity ?? lineStockEntry.onHandQuantity ?? lineStockEntry.currentStockQty ?? 0)
+            : globalStockEntry
+            ? (globalStockEntry.availableQuantity ?? globalStockEntry.onHandQuantity ?? globalStockEntry.currentStockQty ?? 0)
+            : null;
+
+        const autoDeduct = shouldAutoDeductStock(batchActionType);
+        const totalDeductQty = isSinglePin ? Math.max(1, changedQtyInput) : selectedPinsList.length;
+        const remainingAfterDeduct =
+          availableStockQty !== null ? Math.max(0, availableStockQty - totalDeductQty) : null;
+
+        const effectiveUsedShots =
+          isSinglePin && manualUsedShotOverride
+            ? Math.max(0, usedShotInput)
+            : Math.round(
+                selectedPinsList.reduce((sum, p) => sum + Math.max(0, machineShotInput - p.lastReplacementShot), 0) /
+                  selectedPinsList.length
+              );
+        const singlePinPercent =
+          primaryPin.maxShots > 0 ? Math.min(100, Math.round((primaryPin.currentShots / primaryPin.maxShots) * 100)) : 0;
+
+        const actionCards: {
+          type: PinActionType;
+          icon: React.ElementType;
+          title: string;
+          subtitle: string;
+          activeClass: string;
+          iconClass: string;
+          titleClass: string;
+        }[] = [
+          {
+            type: 'REPLACE_NEW',
+            icon: Wrench,
+            title: isTH ? 'เปลี่ยนอะไหล่ใหม่' : isKO ? '신품 부품 교체' : 'Replace New Part',
+            subtitle: isTH ? 'รีเซ็ตช็อต 0 · ตัดสต็อกอัตโนมัติ' : isKO ? '타수 0 리셋 · 재고 자동 차감' : 'Reset shot 0 · Auto-deduct stock',
+            activeClass: 'bg-emerald-950/90 border-emerald-400 text-emerald-100 ring-2 ring-emerald-400/50 shadow-[0_0_18px_rgba(16,185,129,0.28)]',
+            iconClass: 'text-emerald-400',
+            titleClass: 'text-emerald-300'
+          },
+          {
+            type: 'INSTALL_REGROUND',
+            icon: RefreshCw,
+            title: isTH ? 'ใส่อะไหล่เจียรแล้ว' : isKO ? '연마품 장착' : 'Install Reground',
+            subtitle: isTH ? 'เปลี่ยนชิ้นสำรองที่ลับคมแล้ว' : isKO ? '연마 완료 예비품 교체' : 'Install re-sharpened spare',
+            activeClass: 'bg-teal-950/90 border-teal-400 text-teal-100 ring-2 ring-teal-400/50 shadow-[0_0_18px_rgba(20,184,166,0.28)]',
+            iconClass: 'text-teal-400',
+            titleClass: 'text-teal-300'
+          },
+          {
+            type: 'REGRIND',
+            icon: RotateCcw,
+            title: isTH ? 'ส่งเจียรลับคม (Regrind)' : isKO ? '연마 의뢰 (Regrind)' : 'Send to Regrind',
+            subtitle: isTH ? '+1 รอบเจียร & ออกใบงานคิว' : isKO ? '연마 횟수 +1 & 작업 티켓 발행' : '+1 Regrind & queue ticket',
+            activeClass: 'bg-amber-950/90 border-amber-400 text-amber-100 ring-2 ring-amber-400/50 shadow-[0_0_18px_rgba(245,158,11,0.28)]',
+            iconClass: 'text-amber-400',
+            titleClass: 'text-amber-300'
+          },
+          {
+            type: 'BROKEN',
+            icon: AlertOctagon,
+            title: isTH ? 'แจ้งชำรุด (Broken)' : isKO ? '파손 알림 (Broken)' : 'Broken Alert',
+            subtitle: isTH ? 'ขึ้นเตือนสีแดง · ตัดสต็อกอัตโนมัติ' : isKO ? '적색 경고 · 재고 자동 차감' : 'Flag red · Auto-deduct stock',
+            activeClass: 'bg-rose-950/90 border-rose-400 text-rose-100 ring-2 ring-rose-400/50 shadow-[0_0_18px_rgba(244,63,94,0.28)]',
+            iconClass: 'text-rose-400',
+            titleClass: 'text-rose-300'
+          },
+          {
+            type: 'INSPECT_ADJUST',
+            icon: Sliders,
+            title: isTH ? 'ปรับตั้ง / ตรวจสอบ' : isKO ? '조정 / 점검' : 'Inspect / Adjust',
+            subtitle: isTH ? 'บันทึกเช็คระยะ ไม่รีเซ็ตช็อต' : isKO ? '점검 기록 (타수 유지)' : 'Log check · Keep current shots',
+            activeClass: 'bg-sky-950/90 border-sky-400 text-sky-100 ring-2 ring-sky-400/50 shadow-[0_0_18px_rgba(56,189,248,0.28)]',
+            iconClass: 'text-sky-400',
+            titleClass: 'text-sky-300'
+          },
+          {
+            type: 'RETROACTIVE_LOG',
+            icon: History,
+            title: isTH ? 'บันทึกประวัติย้อนหลัง' : isKO ? '소급 이력 등록' : 'Retroactive Log',
+            subtitle: isTH ? 'ลง Log ย้อนหลัง ไม่ทับค่าปัจจุบัน' : isKO ? '과거 이력 등록 (현재값 유지)' : 'Past log · Keeps live counters',
+            activeClass: 'bg-indigo-950/90 border-indigo-400 text-indigo-100 ring-2 ring-indigo-400/50 shadow-[0_0_18px_rgba(99,102,241,0.28)]',
+            iconClass: 'text-indigo-400',
+            titleClass: 'text-indigo-300'
+          }
+        ];
+
+        return (
+          <div className="fixed inset-0 bg-black/85 backdrop-blur-md z-50 flex items-center justify-center p-3 sm:p-5 animate-fadeIn overflow-y-auto">
+            <div className="bg-[#0f141e] border border-white/15 rounded-3xl max-w-3xl w-full max-h-[94vh] overflow-y-auto custom-scrollbar shadow-2xl p-5 sm:p-6 space-y-4 animate-scaleUp my-auto text-slate-100">
+              {/* 1. Colorful Modal Header */}
+              <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-white/10">
+                <div className="flex items-center gap-3">
+                  <div className="w-11 h-11 rounded-2xl bg-emerald-950/90 border border-emerald-400/60 flex items-center justify-center shadow-[0_0_15px_rgba(16,185,129,0.28)]">
+                    <Wrench className="w-5 h-5 text-emerald-300" />
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h3 className="text-base sm:text-lg font-black text-white tracking-tight">
+                        {isTH
+                          ? 'บันทึกเปลี่ยน / ซ่อมบำรุงอะไหล่แม่พิมพ์'
+                          : isKO
+                          ? '금형 부품 교체 및 유지보수 기록'
+                          : 'Part Replacement & Maintenance Record'}
+                      </h3>
+                      <span className="px-2.5 py-0.5 rounded-full bg-blue-600/30 border border-blue-400/50 text-blue-200 text-xs font-mono font-bold">
+                        Line {selectedLineId}
+                      </span>
+                      <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/50 text-emerald-300 text-xs font-mono font-black tabular-nums">
+                        {isTH ? `${selectedPinsList.length} ตำแหน่ง` : isKO ? `${selectedPinsList.length}개 위치` : `${selectedPinsList.length} pos`}
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      {isSinglePin
+                        ? `${primaryPin.partName} · ${getCleanStageName(primaryPin.stageName)} · ${resolvedStockPartCode}`
+                        : isTH
+                        ? 'เลือกประเภทงานด้านล่างเพื่อบันทึกและเชื่อมโยงประวัติทุกตำแหน่งที่เลือกพร้อมกัน'
+                        : isKO
+                        ? '아래 작업 유형을 선택하여 선택한 모든 위치를 한 번에 저장 및 연동합니다'
+                        : 'Choose an action below to update all selected positions and link history together'}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsBatchModalOpen(false)}
+                  className="p-2 rounded-full bg-white/[0.06] hover:bg-white/[0.15] text-slate-300 hover:text-white border border-white/10 cursor-pointer transition-colors"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              {/* 2. Selected Positions Removable Chips + Telemetry Strip */}
+              <div className="space-y-2.5">
+                <div className="max-h-24 overflow-y-auto custom-scrollbar bg-black/40 rounded-2xl p-2.5 border border-white/10 flex flex-wrap gap-1.5 font-mono text-xs">
+                  {selectedPinsList.map(p => (
+                    <span
+                      key={p.id}
+                      className={`px-2.5 py-1 rounded-xl border flex items-center gap-1.5 font-bold ${
+                        p.status === 'broken'
+                          ? 'bg-rose-950/80 border-rose-400/50 text-rose-200'
+                          : p.status === 'warning'
+                          ? 'bg-amber-950/80 border-amber-400/50 text-amber-200'
+                          : 'bg-blue-950/80 border-blue-400/50 text-blue-200'
+                      }`}
+                    >
+                      <span>{p.pinCode}</span>
+                      <span className="text-slate-400 font-normal text-[10px]">({getCleanStageName(p.stageName)})</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const nextIds = selectedPinIds.filter(id => id !== p.id);
+                          setSelectedPinIds(nextIds);
+                          if (nextIds.length === 0) setIsBatchModalOpen(false);
+                        }}
+                        className="ml-0.5 p-0.5 rounded-full hover:bg-white/15 text-slate-300 hover:text-white cursor-pointer"
+                        title={isTH ? 'เอาตำแหน่งนี้ออก' : isKO ? '위치 제외' : 'Remove position'}
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
                     </span>
-                  );
-                })}
-              </div>
-            </div>
+                  ))}
+                </div>
 
-            {/* Action Type Selection */}
-            <div className="space-y-2">
-              <label className="text-xs font-mono text-slate-400 uppercase tracking-wider block">
-                ประเภทงาน (Action Type) *
-              </label>
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 font-mono text-xs">
-                {[
-                  { type: 'REPLACE_NEW', label: 'เปลี่ยนอะไหล่ใหม่', desc: 'รีเซ็ตช็อต 0 - ตัดสต็อกอัตโนมัติ' },
-                  { type: 'INSTALL_REGROUND', label: 'ใส่อะไหล่เจียรแล้ว', desc: 'เปลี่ยนชิ้นสำรองที่สลับคมแล้ว' },
-                  { type: 'REGRIND', label: 'ส่งเจียรลับคม', desc: '+1 รอบเจียร & ออกใบงานคิว' },
-                  { type: 'BROKEN', label: 'แจ้งชำรุด (Broken)', desc: 'ขึ้นเตือนสีแดง - ตัดสต็อกอัตโนมัติ' },
-                  { type: 'INSPECT_ADJUST', label: 'ปรับตั้ง / ตรวจสอบ', desc: 'บันทึกเช็คระยะ ไม่รีเซ็ตช็อต' }
-                ].map(item => (
+                <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 px-3.5 py-2.5 bg-black/45 border border-white/10 rounded-xl text-xs font-mono">
+                  {isSinglePin ? (
+                    <div className="flex items-center gap-2">
+                      <span className="text-slate-400">{isTH ? 'อายุใช้งาน:' : isKO ? '수명:' : 'Life:'}</span>
+                      <span className={`font-bold tabular-nums ${
+                        singlePinPercent >= 90 ? 'text-rose-400' : singlePinPercent >= 70 ? 'text-amber-300' : 'text-emerald-300'
+                      }`}>
+                        {formatShots(primaryPin.currentShots)} / {formatShots(primaryPin.maxShots)} ({singlePinPercent}%)
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="text-slate-300">
+                      {isTH ? 'โหมดบันทึกหลายตำแหน่ง:' : isKO ? '다중 위치 일괄 모드:' : 'Multi-position batch:'}{' '}
+                      <b className="text-emerald-300 tabular-nums">{selectedPinsList.length}</b>
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-slate-300 tabular-nums">
+                    {isSinglePin && (
+                      <>
+                        <span>
+                          {isTH ? 'เปลี่ยนล่าสุด:' : isKO ? '최근 교체:' : 'Last:'}{' '}
+                          <b className="text-white">{formatShots(primaryPin.lastReplacementShot)}</b>
+                        </span>
+                        <span className="text-slate-600">·</span>
+                        <span>
+                          {isTH ? 'เจียร:' : isKO ? '연마:' : 'Regrind:'}{' '}
+                          <b className="text-amber-300">{primaryPin.regrindCount}/{primaryPin.maxRegrind}</b>
+                        </span>
+                        <span className="text-slate-600">·</span>
+                      </>
+                    )}
+                    <span className="inline-flex items-center gap-1">
+                      <Package className="w-3.5 h-3.5 text-emerald-400" />
+                      Parts Stock:{' '}
+                      <b className={availableStockQty !== null && availableStockQty <= 0 ? 'text-rose-400' : 'text-emerald-300'}>
+                        {availableStockQty !== null ? `${availableStockQty.toLocaleString()} EA` : 'N/A'}
+                      </b>
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* 3. Streamlined Machine Shot Capture (LIVE / MANUAL) */}
+              <div className="bg-blue-950/30 border border-blue-400/40 rounded-2xl p-4 space-y-3 font-mono">
+                <div className="flex items-center justify-between flex-wrap gap-2">
+                  <label className="text-xs font-bold text-blue-200 flex items-center gap-2">
+                    <Gauge className="w-4 h-4 text-blue-400" />
+                    <span>
+                      {isTH
+                        ? 'เลขช็อตหน้าเครื่อง (Machine Shot)'
+                        : isKO
+                        ? '설비 타수 (Machine Shot)'
+                        : 'Machine Shot Counter'}
+                    </span>
+                  </label>
+
+                  <div className="flex items-center gap-1.5">
+                    <div className="flex items-center bg-black/50 p-1 rounded-xl border border-white/10">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShotInputMode('LIVE');
+                          const mon = storageService.getLineMonitoring(selectedLineId);
+                          const live = mon?.machineShotTotal || 0;
+                          setLiveMachineShotValue(live);
+                          setMachineShotInput(live);
+                        }}
+                        className={`px-3 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
+                          shotInputMode === 'LIVE'
+                            ? 'bg-emerald-500 text-slate-950 shadow-sm'
+                            : 'text-slate-300 hover:text-white'
+                        }`}
+                      >
+                        <Radio className="w-3.5 h-3.5" />
+                        <span>{isTH ? 'ดึงค่าสด' : isKO ? '실시간' : 'LIVE'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setShotInputMode('MANUAL')}
+                        className={`px-3 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
+                          shotInputMode === 'MANUAL'
+                            ? 'bg-amber-400 text-slate-950 shadow-sm'
+                            : 'text-slate-300 hover:text-white'
+                        }`}
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                        <span>{isTH ? 'กรอกเอง' : isKO ? '수동 입력' : 'MANUAL'}</span>
+                      </button>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const mon = storageService.getLineMonitoring(selectedLineId);
+                        const live = mon?.machineShotTotal || 0;
+                        setLiveMachineShotValue(live);
+                        setMachineShotInput(live);
+                      }}
+                      title={`${isTH ? 'ดึงค่าล่าสุด' : isKO ? '최신값 새로고침' : 'Refresh live value'} (${formatShots(liveMachineShotValue)})`}
+                      className="p-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.15] text-blue-300 border border-white/10 active:scale-95 cursor-pointer"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center">
+                  <div className="sm:col-span-7">
+                    <input
+                      type="number"
+                      min="0"
+                      value={machineShotInput}
+                      onChange={e => {
+                        const nextVal = Math.max(0, parseInt(e.target.value, 10) || 0);
+                        setShotInputMode('MANUAL');
+                        setMachineShotInput(nextVal);
+                      }}
+                      placeholder={isTH ? 'กรอกเลขช็อตเครื่อง...' : isKO ? '설비 타수 입력...' : 'Enter machine shot...'}
+                      className="w-full bg-black/50 border border-blue-400/40 rounded-xl px-3.5 py-2 text-lg text-white font-mono font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-blue-400"
+                      required
+                    />
+                  </div>
+
+                  <div className="sm:col-span-5 bg-black/45 border border-white/10 rounded-xl px-3 py-2 flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-[10px] text-slate-400">
+                        {isSinglePin
+                          ? isTH ? 'ช็อตใช้งานรอบนี้ (Used)' : isKO ? '사용 타수 (Used)' : 'Used Shots'
+                          : isTH ? 'ช็อตใช้งานเฉลี่ย (Avg Used)' : isKO ? '평균 사용 타수' : 'Avg Used Shots'}
+                      </div>
+                      {isSinglePin && manualUsedShotOverride ? (
+                        <input
+                          type="number"
+                          min="0"
+                          value={usedShotInput}
+                          onChange={e => setUsedShotInput(Math.max(0, parseInt(e.target.value, 10) || 0))}
+                          className="mt-1 w-full bg-black border border-amber-500/60 rounded-lg px-2 py-1 text-sm text-amber-300 font-mono font-bold tabular-nums focus:outline-none focus:border-amber-400"
+                        />
+                      ) : (
+                        <div className="text-base font-black text-emerald-400 font-mono tabular-nums">
+                          {formatShots(effectiveUsedShots)}
+                        </div>
+                      )}
+                    </div>
+
+                    {isSinglePin && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const nextManual = !manualUsedShotOverride;
+                          setManualUsedShotOverride(nextManual);
+                          if (nextManual) {
+                            setUsedShotInput(Math.max(0, machineShotInput - primaryPin.lastReplacementShot));
+                          }
+                        }}
+                        className={`shrink-0 text-[10px] px-2.5 py-1 rounded-lg border cursor-pointer transition-colors ${
+                          manualUsedShotOverride
+                            ? 'bg-amber-950 text-amber-300 border-amber-500/50'
+                            : 'bg-white/5 text-slate-300 border-white/15 hover:text-white'
+                        }`}
+                      >
+                        {manualUsedShotOverride
+                          ? isTH ? 'คำนวณ' : isKO ? '자동' : 'Auto'
+                          : isTH ? 'แก้ไข' : isKO ? '수정' : 'Edit'}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* 4. MAIN RECORDING FORM */}
+              <form
+                onSubmit={handleExecuteBatchReplacement}
+                onKeyDown={e => {
+                  if (e.key === 'Enter' && e.target instanceof HTMLInputElement) {
+                    e.preventDefault();
+                  }
+                }}
+                className="space-y-4"
+              >
+                {/* 6 Vivid Color-Coded Action Cards */}
+                <div className="space-y-2">
+                  <label className="block text-xs font-bold text-slate-300 font-mono">
+                    {isTH ? 'เลือกประเภทงาน *' : isKO ? '작업 유형 선택 *' : 'Action Type *'}
+                  </label>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    {actionCards.map(card => {
+                      const Icon = card.icon;
+                      const isActive = batchActionType === card.type;
+                      return (
+                        <button
+                          key={card.type}
+                          type="button"
+                          onClick={() => {
+                            setBatchActionType(card.type);
+                            if (card.type === 'RETROACTIVE_LOG') {
+                              setShotInputMode('MANUAL');
+                            }
+                          }}
+                          className={`p-3 rounded-2xl border text-left flex flex-col justify-between transition-all cursor-pointer min-h-[76px] active:scale-[0.98] ${
+                            isActive
+                              ? card.activeClass
+                              : 'bg-black/45 border-white/10 text-slate-300 hover:bg-white/[0.06] hover:border-white/25'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between">
+                            <Icon className={`w-4 h-4 ${card.iconClass}`} />
+                            {isActive && <Check className={`w-4 h-4 ${card.iconClass} stroke-[2.5]`} />}
+                          </div>
+                          <div className="mt-2">
+                            <div className={`text-xs font-black font-mono ${isActive ? card.titleClass : 'text-white'}`}>
+                              {card.title}
+                            </div>
+                            <div className="text-[10px] text-slate-400 mt-0.5 leading-snug">
+                              {card.subtitle}
+                            </div>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Conditional Regrind Depth & Shim Fields */}
+                {batchActionType === 'REGRIND' && (
+                  <div className="grid grid-cols-2 gap-3 bg-amber-950/35 border border-amber-500/45 rounded-2xl p-3.5 font-mono text-xs">
+                    <div>
+                      <label className="block text-amber-300 font-bold mb-1">
+                        {isTH ? 'ความหนาเจียรออก (มม.) *' : isKO ? '연마 깊이 (mm) *' : 'Grind Depth (mm) *'}
+                      </label>
+                      <input
+                        type="number"
+                        step="0.01"
+                        min="0.01"
+                        max="2.00"
+                        value={regrindDepthMm}
+                        onChange={e => setRegrindDepthMm(parseFloat(e.target.value) || 0)}
+                        className="w-full bg-black/60 border border-amber-500/50 rounded-xl px-3 py-1.5 text-amber-200 font-bold tabular-nums focus:outline-none focus:border-amber-400"
+                        required
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-amber-300 font-bold mb-1">
+                        {isTH ? 'ความหนาชิมรองชดเชย (มม.) *' : isKO ? '심 두께 보정 (mm) *' : 'Shim Thickness (mm) *'}
+                      </label>
+                      <input
+                        type="number"
+                        step="0.01"
+                        min="0.00"
+                        max="2.00"
+                        value={shimThicknessMm}
+                        onChange={e => setShimThicknessMm(parseFloat(e.target.value) || 0)}
+                        className="w-full bg-black/60 border border-amber-500/50 rounded-xl px-3 py-1.5 text-amber-200 font-bold tabular-nums focus:outline-none focus:border-amber-400"
+                        required
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {/* Qty, Lot, Serial & Live Parts Stock Preview */}
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 bg-black/35 border border-white/10 rounded-2xl p-3.5 text-xs font-mono items-center">
+                  <div className="sm:col-span-2">
+                    <label className="block text-slate-400 font-bold mb-1">
+                      {isTH ? 'จำนวน (EA)' : isKO ? '수량 (EA)' : 'Qty (EA)'}
+                    </label>
+                    {isSinglePin ? (
+                      <input
+                        type="number"
+                        min="1"
+                        max={999}
+                        value={changedQtyInput}
+                        onChange={e => setChangedQtyInput(Math.max(1, parseInt(e.target.value, 10) || 1))}
+                        className="w-full bg-black/60 border border-white/20 rounded-xl px-2.5 py-1.5 text-emerald-300 font-bold tabular-nums focus:outline-none focus:border-emerald-400"
+                      />
+                    ) : (
+                      <div className="w-full bg-black/40 border border-white/10 rounded-xl px-2.5 py-1.5 text-emerald-300 font-bold tabular-nums text-center">
+                        {selectedPinsList.length} EA
+                      </div>
+                    )}
+                  </div>
+                  <div className="sm:col-span-3">
+                    <label className="block text-slate-400 font-bold mb-1">
+                      {isTH ? 'Lot อะไหล่' : isKO ? '부품 Lot' : 'Part Lot'}
+                    </label>
+                    <input
+                      type="text"
+                      value={batchLotNumber}
+                      onChange={e => setBatchLotNumber(e.target.value)}
+                      placeholder="LOT-26-01"
+                      className="w-full bg-black/60 border border-white/20 rounded-xl px-2.5 py-1.5 text-slate-100 focus:outline-none focus:border-emerald-400"
+                    />
+                  </div>
+                  <div className="sm:col-span-3">
+                    <label className="block text-slate-400 font-bold mb-1">
+                      {isTH ? 'หมายเลขซีเรียล (Serial No.)' : isKO ? '시리얼 번호 (Serial No.)' : 'Serial No.'}
+                    </label>
+                    <input
+                      type="text"
+                      value={partSerialNumber}
+                      onChange={e => setPartSerialNumber(e.target.value)}
+                      placeholder="SN-001"
+                      className="w-full bg-black/60 border border-white/20 rounded-xl px-2.5 py-1.5 text-slate-100 focus:outline-none focus:border-emerald-400"
+                    />
+                  </div>
+                  <div className="sm:col-span-4 flex flex-col justify-center">
+                    {autoDeduct ? (
+                      <div className="p-2 rounded-xl bg-emerald-950/60 border border-emerald-500/40 text-[11px] leading-snug">
+                        <div className="font-bold text-emerald-300">
+                          {isTH
+                            ? `ตัดสต็อกอัตโนมัติ (-${totalDeductQty} EA)`
+                            : isKO
+                            ? `재고 자동 차감 (-${totalDeductQty} EA)`
+                            : `Auto-deduct (-${totalDeductQty} EA)`}
+                        </div>
+                        <div className="text-slate-300 tabular-nums mt-0.5">
+                          {remainingAfterDeduct !== null
+                            ? isTH
+                              ? `คงเหลือหลังบันทึก: ${remainingAfterDeduct.toLocaleString()} EA`
+                              : isKO
+                              ? `저장 후 잔여: ${remainingAfterDeduct.toLocaleString()} EA`
+                              : `Remaining: ${remainingAfterDeduct.toLocaleString()} EA`
+                            : isTH
+                            ? 'ไม่พบยอดในคลัง'
+                            : isKO
+                            ? '재고 정보 없음'
+                            : 'Stock not found'}
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="p-2 rounded-xl bg-white/[0.03] border border-white/10 text-[11px] text-slate-400">
+                        {isTH
+                          ? 'ไม่ตัดสต็อก Parts Stock สำหรับงานประเภทนี้'
+                          : isKO
+                          ? '이 작업 유형은 재고가 차감되지 않습니다'
+                          : 'No stock deduction for this action'}
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Technician & Date-Time */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs font-mono">
+                  <div>
+                    <label className="block text-slate-300 font-bold mb-1">
+                      {isTH ? 'ช่างซ่อม / ผู้บันทึก *' : isKO ? '작업자 / 기록자 *' : 'Technician / Operator *'}
+                    </label>
+                    <div className="relative">
+                      <UserCheck className="w-4 h-4 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        value={batchTechnician}
+                        onChange={e => setBatchTechnician(e.target.value)}
+                        placeholder={isTH ? 'ระบุชื่อช่าง...' : isKO ? '작업자 이름 입력...' : 'Enter technician name...'}
+                        className="w-full bg-black/60 border border-white/20 rounded-xl pl-8 pr-3 py-2 text-slate-100 focus:outline-none focus:border-emerald-400"
+                        required
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-slate-300 font-bold mb-1">
+                      {isTH ? 'วัน-เวลาดำเนินการ (เวลาไทย) *' : isKO ? '작업 일시 *' : 'Date & Time *'}
+                    </label>
+                    <div className="relative">
+                      <Calendar className="w-4 h-4 text-white absolute left-2.5 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="datetime-local"
+                        value={batchActionDateTime}
+                        onChange={e => setBatchActionDateTime(e.target.value)}
+                        className="w-full bg-black/60 border border-white/20 rounded-xl pl-8 pr-3 py-2 text-white focus:outline-none focus:border-emerald-400 [color-scheme:dark]"
+                        required
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Remarks & Photo Evidence */}
+                <div className="space-y-3">
+                  <div>
+                    <label className="block text-slate-300 font-bold mb-1 text-xs font-mono">
+                      {isTH ? 'หมายเหตุเพิ่มเติม (ไม่บังคับ)' : isKO ? '추가 비고 (선택)' : 'Remarks (Optional)'}
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={batchRemarks}
+                      onChange={e => setBatchRemarks(e.target.value)}
+                      placeholder={isTH ? 'พิมพ์หมายเหตุเพิ่มเติม (เว้นว่างได้)...' : isKO ? '비고 입력 (선택 사항)...' : 'Optional remarks...'}
+                      className="w-full bg-black/60 border border-white/20 rounded-xl p-2.5 text-xs text-slate-100 focus:outline-none focus:border-emerald-400"
+                    />
+                  </div>
+
+                  {/* Evidence Photo Upload */}
+                  <div className="pt-2 pb-1 border-t border-white/10 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <label className="text-xs font-mono font-bold text-slate-200 flex items-center gap-1.5">
+                        <Camera className="w-3.5 h-3.5 text-rose-400" />
+                        <span>
+                          {isTH
+                            ? 'แนบรูปถ่ายความเสียหาย / หลักฐานงานซ่อม'
+                            : isKO
+                            ? '파손 / 수리 증빙 사진 첨부'
+                            : 'Attach Damage / Repair Evidence Photo'}
+                        </span>
+                      </label>
+                      <span className="text-[10px] text-slate-400">
+                        {isTH ? 'เปิดดูย้อนหลังได้จาก Master Log' : isKO ? '마스터 이력에서 다시 보기 가능' : 'Viewable later in Master Log'}
+                      </span>
+                    </div>
+
+                    <input
+                      type="file"
+                      ref={cameraInputRef}
+                      accept="image/*"
+                      capture="environment"
+                      className="hidden"
+                      onChange={e => {
+                        const file = e.target.files?.[0];
+                        if (file) processImageFile(file);
+                        e.target.value = '';
+                      }}
+                    />
+                    <input
+                      type="file"
+                      ref={fileInputRef}
+                      accept="image/*"
+                      className="hidden"
+                      onChange={e => {
+                        const file = e.target.files?.[0];
+                        if (file) processImageFile(file);
+                        e.target.value = '';
+                      }}
+                    />
+
+                    {!damagePhotoUrl ? (
+                      <div
+                        onDragOver={e => {
+                          e.preventDefault();
+                          setIsDragOverPhoto(true);
+                        }}
+                        onDragLeave={() => setIsDragOverPhoto(false)}
+                        onDrop={e => {
+                          e.preventDefault();
+                          setIsDragOverPhoto(false);
+                          const file = e.dataTransfer.files?.[0];
+                          if (file) processImageFile(file);
+                        }}
+                        className={`border-2 border-dashed rounded-xl p-2.5 text-center transition-all ${
+                          isDragOverPhoto
+                            ? 'border-emerald-400 bg-emerald-950/30'
+                            : 'border-white/15 bg-black/40 hover:border-white/30'
+                        }`}
+                      >
+                        {isCompressingPhoto ? (
+                          <div className="flex items-center justify-center gap-2 py-2 text-emerald-400 text-xs font-mono">
+                            <RefreshCw className="w-4 h-4 animate-spin" />
+                            <span>{isTH ? 'กำลังประมวลผลรูปภาพ...' : isKO ? '이미지 처리 중...' : 'Processing photo...'}</span>
+                          </div>
+                        ) : (
+                          <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5">
+                            <button
+                              type="button"
+                              onClick={() => cameraInputRef.current?.click()}
+                              className="w-full sm:w-auto flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-mono text-xs font-bold shadow-md active:scale-95 transition-all cursor-pointer min-h-[42px]"
+                            >
+                              <Camera className="w-4 h-4" />
+                              <span>{isTH ? 'ถ่ายรูปทันที (กล้อง)' : isKO ? '카메라 촬영' : 'Take Photo'}</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => fileInputRef.current?.click()}
+                              className="w-full sm:w-auto flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-blue-600/80 hover:bg-blue-500 text-white font-mono text-xs font-bold active:scale-95 transition-all cursor-pointer min-h-[42px]"
+                            >
+                              <UploadCloud className="w-4 h-4" />
+                              <span>{isTH ? 'เลือกจากคลังภาพ / PC' : isKO ? '파일 / PC에서 선택' : 'Upload from PC'}</span>
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="bg-black/50 border border-rose-500/40 rounded-xl p-3 flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-3">
+                          <div
+                            onClick={() =>
+                              setActivePhotoModal({
+                                url: damagePhotoUrl,
+                                title: `${primaryPin.partName} (${selectedPinsList.map(p => p.pinCode).join(', ')})`,
+                                subtitle: `Line ${selectedLineId} • ${primaryPin.stageName}`,
+                                timestamp: batchActionDateTime.replace('T', ' '),
+                                technician: batchTechnician || currentUser.name,
+                                remarks: batchRemarks || '-'
+                              })
+                            }
+                            className="relative w-14 h-14 rounded-lg overflow-hidden border border-white/20 cursor-pointer group flex-shrink-0 bg-black shadow"
+                          >
+                            <img
+                              src={damagePhotoUrl}
+                              alt="Damage Evidence"
+                              className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                            />
+                            <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
+                              <ZoomIn className="w-4 h-4 text-white" />
+                            </div>
+                          </div>
+                          <div className="text-xs font-mono">
+                            <div className="text-rose-400 font-bold flex items-center gap-1.5">
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                              <span>{isTH ? 'แนบรูปภาพแล้ว (พร้อมบันทึก)' : isKO ? '사진 첨부 완료' : 'Photo attached'}</span>
+                            </div>
+                            <p className="text-[11px] text-slate-400 mt-0.5">
+                              {isTH ? 'คลิกรูปเพื่อขยาย' : isKO ? '클릭하여 확대' : 'Click thumbnail to preview'}
+                            </p>
+                          </div>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => setDamagePhotoUrl(null)}
+                          className="p-2 rounded-lg bg-rose-950/70 hover:bg-rose-900 border border-rose-600/50 text-rose-300 text-xs font-mono font-bold flex items-center gap-1 transition-colors cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span className="hidden sm:inline">{isTH ? 'ลบรูป' : isKO ? '삭제' : 'Remove'}</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Collapsible Linked History Explorer */}
+                <div className="pt-2 border-t border-white/10">
                   <button
-                    key={item.type}
                     type="button"
-                    onClick={() => setBatchActionType(item.type as PinActionType)}
-                    className={`p-3 rounded-2xl border text-left transition-all cursor-pointer flex flex-col justify-between ${
-                      batchActionType === item.type
-                        ? 'bg-cyan-950/80 border-cyan-400 text-white shadow-[0_0_12px_rgba(6,182,212,0.3)] ring-1 ring-cyan-400'
-                        : 'bg-white/[0.02] border-white/10 text-slate-300 hover:bg-white/[0.05]'
-                    }`}
+                    onClick={() => setShowLinkedHistoryInModal(prev => !prev)}
+                    className="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-xs font-mono text-slate-200 cursor-pointer transition-colors"
                   >
-                    <span className="font-bold">{item.label}</span>
-                    <span className="text-[10px] text-slate-400 mt-1">{item.desc}</span>
+                    <span className="flex items-center gap-2 font-bold">
+                      <History className="w-4 h-4 text-indigo-400" />
+                      <span>
+                        {isTH
+                          ? `ประวัติเชื่อมโยงย้อนหลัง (${selectedPinLinkedLogs.length} รายการ)`
+                          : isKO
+                          ? `연동된 과거 이력 (${selectedPinLinkedLogs.length}건)`
+                          : `Linked History (${selectedPinLinkedLogs.length})`}
+                      </span>
+                    </span>
+                    {showLinkedHistoryInModal ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
                   </button>
-                ))}
-              </div>
-            </div>
 
-            {/* Auto Stock Deduction Notice */}
-            {(batchActionType === 'REPLACE_NEW' || batchActionType === 'BROKEN') && (
-              <div className="p-3 rounded-xl bg-cyan-950/40 border border-cyan-500/40 text-cyan-300 text-xs font-mono flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-cyan-400 flex-shrink-0" />
-                <span>ตัดสต็อก Parts Stock อัตโนมัติ <b>(-{selectedPinIds.length} EA)</b> สำหรับตำแหน่งที่เลือกทั้งหมด</span>
-              </div>
-            )}
+                  {showLinkedHistoryInModal && (
+                    <div className="mt-2.5 space-y-2.5 bg-black/35 border border-white/10 rounded-2xl p-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
+                        <div className="flex items-center gap-1 bg-black/50 p-1 rounded-lg border border-white/10">
+                          <button
+                            type="button"
+                            onClick={() => setHistoryModalScope('PIN')}
+                            className={`px-2.5 py-1 rounded text-[10px] font-bold cursor-pointer transition-colors ${
+                              historyModalScope === 'PIN' ? 'bg-emerald-400 text-slate-950' : 'text-slate-400 hover:text-white'
+                            }`}
+                          >
+                            {isTH ? 'เฉพาะที่เลือก' : isKO ? '선택 위치' : 'Selected'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setHistoryModalScope('STAGE')}
+                            className={`px-2.5 py-1 rounded text-[10px] font-bold cursor-pointer transition-colors ${
+                              historyModalScope === 'STAGE' ? 'bg-emerald-400 text-slate-950' : 'text-slate-400 hover:text-white'
+                            }`}
+                          >
+                            {isTH ? 'ทั้ง Stage นี้' : isKO ? '스테이지 전체' : 'Entire Stage'}
+                          </button>
+                        </div>
 
-            {/* Form Fields: Technician, Date, Lot, Remarks */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 font-mono text-xs">
-              <div className="space-y-1.5">
-                <label className="text-slate-400 block">ช่างซ่อม / ผู้บันทึก *</label>
-                <input
-                  type="text"
-                  value={batchTechnician}
-                  onChange={e => setBatchTechnician(e.target.value)}
-                  placeholder="ระบุชื่อช่าง..."
-                  className="w-full liquid-input bg-black/40 border border-white/20 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-cyan-400"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <label className="text-slate-400 block">วัน-เวลาที่ดำเนินการ *</label>
-                <input
-                  type="datetime-local"
-                  value={batchActionDateTime}
-                  onChange={e => setBatchActionDateTime(e.target.value)}
-                  className="w-full liquid-input bg-black/40 border border-white/20 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-cyan-400"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <label className="text-slate-400 block">Lot อะไหล่ (ถ้ามี)</label>
-                <input
-                  type="text"
-                  value={batchLotNumber}
-                  onChange={e => setBatchLotNumber(e.target.value)}
-                  placeholder="เช่น LOT-26-01"
-                  className="w-full liquid-input bg-black/40 border border-white/20 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-cyan-400"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <label className="text-slate-400 block">หมายเหตุเพิ่มเติม (ไม่บังคับ)</label>
-                <input
-                  type="text"
-                  value={batchRemarks}
-                  onChange={e => setBatchRemarks(e.target.value)}
-                  placeholder="ระบุหมายเหตุ..."
-                  className="w-full liquid-input bg-black/40 border border-white/20 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-cyan-400"
-                />
-              </div>
-            </div>
+                        <div className="flex flex-wrap items-center gap-2 flex-1 justify-end">
+                          <div className="relative min-w-[140px] flex-1 max-w-[200px]">
+                            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                            <input
+                              type="text"
+                              value={historyModalSearch}
+                              onChange={e => setHistoryModalSearch(e.target.value)}
+                              placeholder={isTH ? 'ค้นหาช่าง, Lot...' : isKO ? '작업자, Lot 검색...' : 'Search tech, Lot...'}
+                              className="w-full bg-black/60 border border-white/15 rounded-lg pl-8 pr-2 py-1 text-[11px] font-mono text-slate-200 placeholder:text-slate-500 focus:outline-none focus:border-emerald-400"
+                            />
+                          </div>
+                          <select
+                            value={historyModalActionFilter}
+                            onChange={e => setHistoryModalActionFilter(e.target.value)}
+                            className="bg-black/60 border border-white/15 rounded-lg px-2 py-1 text-[11px] font-mono text-slate-200 focus:outline-none focus:border-emerald-400 cursor-pointer"
+                          >
+                            <option value="ALL">{isTH ? 'ทุกประเภท' : isKO ? '전체' : 'All'}</option>
+                            <option value="REPLACE_NEW">{getLocalizedActionLabel('REPLACE_NEW', language)}</option>
+                            <option value="INSTALL_REGROUND">{getLocalizedActionLabel('INSTALL_REGROUND', language)}</option>
+                            <option value="REGRIND">{getLocalizedActionLabel('REGRIND', language)}</option>
+                            <option value="BROKEN">{getLocalizedActionLabel('BROKEN', language)}</option>
+                            <option value="INSPECT_ADJUST">{getLocalizedActionLabel('INSPECT_ADJUST', language)}</option>
+                            <option value="RETROACTIVE_LOG">{getLocalizedActionLabel('RETROACTIVE_LOG', language)}</option>
+                          </select>
+                        </div>
+                      </div>
 
-            {/* Modal Actions */}
-            <div className="flex items-center justify-end gap-3 pt-3 border-t border-white/10">
-              <button
-                type="button"
-                onClick={() => setIsBatchModalOpen(false)}
-                className="px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs cursor-pointer transition-colors"
-              >
-                ยกเลิก
-              </button>
-              <button
-                type="button"
-                onClick={handleExecuteBatchReplacement}
-                className="px-6 py-2.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-black text-xs sm:text-sm cursor-pointer shadow-[0_0_24px_rgba(16,185,129,0.55)] border-2 border-emerald-200 transition-all flex items-center gap-2 active:scale-95"
-              >
-                <Save className="w-4 h-4 stroke-[2.5]" />
-                <span>
-                  {isTH
-                    ? `บันทึกข้อมูลและเชื่อมโยงประวัติ (${selectedPinIds.length} ตำแหน่ง)`
-                    : isKO
-                    ? `일괄 저장 및 이력 연동 (${selectedPinIds.length}개 위치)`
-                    : `Save & Link History (${selectedPinIds.length} positions)`}
-                </span>
-              </button>
+                      <div className="space-y-2 max-h-52 overflow-y-auto custom-scrollbar pr-1">
+                        {selectedPinLinkedLogs.length > 0 ? (
+                          selectedPinLinkedLogs.map(log => {
+                            const isEditing = editingHistoryId === log.id;
+                            const isConfirmingDelete = confirmDeleteHistoryId === log.id;
+
+                            return (
+                              <div key={log.id} className="bg-black/50 border border-white/10 rounded-xl p-2.5 text-[11px] font-mono space-y-2">
+                                {isEditing && editHistoryDraft ? (
+                                  <div className="space-y-2">
+                                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                      <div>
+                                        <label className="text-[10px] text-slate-400 block">{isTH ? 'วัน-เวลา' : isKO ? '일시' : 'Date'}</label>
+                                        <input
+                                          type="datetime-local"
+                                          value={editHistoryDraft.dateTime.replace(' ', 'T').slice(0, 16)}
+                                          onChange={e => setEditHistoryDraft({ ...editHistoryDraft, dateTime: e.target.value })}
+                                          className="w-full bg-black border border-white/25 rounded px-2 py-1 text-[11px] text-white [color-scheme:dark]"
+                                        />
+                                      </div>
+                                      <div>
+                                        <label className="text-[10px] text-slate-400 block">{isTH ? 'Shot เครื่อง' : isKO ? '설비 타수' : 'Machine Shot'}</label>
+                                        <input
+                                          type="number"
+                                          min="0"
+                                          value={editHistoryDraft.machineShot}
+                                          onChange={e => setEditHistoryDraft({ ...editHistoryDraft, machineShot: parseInt(e.target.value, 10) || 0 })}
+                                          className="w-full bg-black border border-white/25 rounded px-2 py-1 text-[11px] text-blue-300 tabular-nums"
+                                        />
+                                      </div>
+                                      <div>
+                                        <label className="text-[10px] text-slate-400 block">{isTH ? 'Shot ใช้งาน' : isKO ? '사용 타수' : 'Used Shot'}</label>
+                                        <input
+                                          type="number"
+                                          min="0"
+                                          value={editHistoryDraft.pinShot}
+                                          onChange={e => setEditHistoryDraft({ ...editHistoryDraft, pinShot: parseInt(e.target.value, 10) || 0 })}
+                                          className="w-full bg-black border border-white/25 rounded px-2 py-1 text-[11px] text-emerald-300 tabular-nums"
+                                        />
+                                      </div>
+                                    </div>
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                      <input
+                                        type="text"
+                                        value={editHistoryDraft.technician}
+                                        onChange={e => setEditHistoryDraft({ ...editHistoryDraft, technician: e.target.value })}
+                                        placeholder={isTH ? 'ช่างผู้บันทึก' : isKO ? '작업자' : 'Technician'}
+                                        className="w-full bg-black border border-white/20 rounded px-2 py-1 text-[11px] text-white"
+                                      />
+                                      <input
+                                        type="text"
+                                        value={editHistoryDraft.lotNumber}
+                                        onChange={e => setEditHistoryDraft({ ...editHistoryDraft, lotNumber: e.target.value })}
+                                        placeholder="Lot"
+                                        className="w-full bg-black border border-white/20 rounded px-2 py-1 text-[11px] text-white"
+                                      />
+                                    </div>
+                                    <input
+                                      type="text"
+                                      value={editHistoryDraft.remarks}
+                                      onChange={e => setEditHistoryDraft({ ...editHistoryDraft, remarks: e.target.value })}
+                                      placeholder={isTH ? 'หมายเหตุ' : isKO ? '비고' : 'Remarks'}
+                                      className="w-full bg-black border border-white/20 rounded px-2 py-1 text-[11px] text-white"
+                                    />
+                                    <div className="flex justify-end gap-2">
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setEditingHistoryId(null);
+                                          setEditHistoryDraft(null);
+                                        }}
+                                        className="px-2.5 py-1 rounded bg-white/10 text-slate-300 text-[10px] cursor-pointer"
+                                      >
+                                        {isTH ? 'ยกเลิก' : isKO ? '취소' : 'Cancel'}
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleSaveEditedHistoryEntry(log)}
+                                        className="px-3 py-1 rounded bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-black text-[11px] flex items-center gap-1 cursor-pointer"
+                                      >
+                                        <Save className="w-3 h-3" />
+                                        <span>{isTH ? 'บันทึกการแก้ไข' : isKO ? '수정 저장' : 'Save'}</span>
+                                      </button>
+                                    </div>
+                                  </div>
+                                ) : (
+                                  <>
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                      <div className="flex items-center gap-2 flex-wrap">
+                                        <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${getActionBadgeStyle(log.actionType)}`}>
+                                          {getLocalizedActionLabel(log.actionType, language)}
+                                        </span>
+                                        <span className="text-blue-300 font-bold">{log.pinCode}</span>
+                                        <span className="text-slate-200">{log.remarks}</span>
+                                        {log.photoUrl && (
+                                          <button
+                                            type="button"
+                                            onClick={ev => {
+                                              ev.stopPropagation();
+                                              setActivePhotoModal({
+                                                url: log.photoUrl!,
+                                                title: `${log.partName} (${log.pinCode})`,
+                                                subtitle: `Line ${log.lineId} • ${log.stageName}`,
+                                                timestamp: log.dateTime,
+                                                technician: log.technician,
+                                                remarks: log.remarks
+                                              });
+                                            }}
+                                            className="px-1.5 py-0.5 rounded bg-rose-950/80 border border-rose-500/50 text-rose-300 text-[10px] font-bold flex items-center gap-1 cursor-pointer"
+                                          >
+                                            <Camera className="w-3 h-3" />
+                                            <span>{isTH ? 'ดูรูป' : isKO ? '사진' : 'Photo'}</span>
+                                          </button>
+                                        )}
+                                      </div>
+                                      <div className="flex items-center gap-1.5">
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setConfirmDeleteHistoryId(null);
+                                            setEditingHistoryId(log.id);
+                                            setEditHistoryDraft({
+                                              dateTime: log.dateTime || getLocalDateTimeInputValue(),
+                                              machineShot: log.machineShot || 0,
+                                              pinShot: log.pinShot || 0,
+                                              technician: log.technician || '',
+                                              lotNumber: log.lotNumber || '',
+                                              remarks: log.remarks || ''
+                                            });
+                                          }}
+                                          className="p-1 rounded bg-white/10 hover:bg-white/20 text-blue-300 cursor-pointer"
+                                        >
+                                          <Edit3 className="w-3 h-3" />
+                                        </button>
+                                        {isConfirmingDelete ? (
+                                          <div className="flex items-center gap-1">
+                                            <button
+                                              type="button"
+                                              onClick={() => {
+                                                handleDeleteLog(log.id, log.linkedReplacementId);
+                                                setConfirmDeleteHistoryId(null);
+                                              }}
+                                              className="px-2 py-0.5 rounded bg-rose-600 text-white text-[10px] font-bold cursor-pointer"
+                                            >
+                                              {isTH ? 'ยืนยัน' : isKO ? '확인' : 'Confirm'}
+                                            </button>
+                                            <button
+                                              type="button"
+                                              onClick={() => setConfirmDeleteHistoryId(null)}
+                                              className="px-1.5 py-0.5 rounded bg-white/10 text-slate-300 text-[10px] cursor-pointer"
+                                            >
+                                              {isTH ? 'ยกเลิก' : isKO ? '취소' : 'Cancel'}
+                                            </button>
+                                          </div>
+                                        ) : (
+                                          <button
+                                            type="button"
+                                            onClick={() => setConfirmDeleteHistoryId(log.id)}
+                                            className="p-1 rounded bg-rose-950/60 hover:bg-rose-900 text-rose-300 cursor-pointer"
+                                          >
+                                            <Trash2 className="w-3 h-3" />
+                                          </button>
+                                        )}
+                                      </div>
+                                    </div>
+                                    <div className="text-slate-400 text-[10px] flex flex-wrap items-center gap-x-2 tabular-nums">
+                                      <span>
+                                        {isTH ? 'Shot เครื่อง:' : isKO ? '설비 타수:' : 'Shot:'}{' '}
+                                        <b className="text-blue-300">{formatShots(log.machineShot)}</b>
+                                      </span>
+                                      <span>·</span>
+                                      <span>
+                                        {isTH ? 'ใช้งาน:' : isKO ? '사용 타수:' : 'Used:'}{' '}
+                                        <b className="text-emerald-400">{formatShots(log.pinShot)}</b>
+                                      </span>
+                                      <span>·</span>
+                                      <span>{log.dateTime}</span>
+                                      <span>·</span>
+                                      <span className="text-slate-300">{log.technician}</span>
+                                    </div>
+                                  </>
+                                )}
+                              </div>
+                            );
+                          })
+                        ) : (
+                          <div className="text-center py-3 text-xs text-slate-500">
+                            {isTH ? 'ยังไม่มีประวัติการซ่อมบำรุง' : isKO ? '유지보수 이력이 없습니다' : 'No history entries found'}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Modal Save / Cancel Footer */}
+                <div className="sticky bottom-0 sm:static bg-[#0f141e]/95 sm:bg-transparent -mx-5 -mb-5 p-4 sm:p-0 sm:mx-0 sm:mb-0 flex items-center justify-end gap-3 pt-3 border-t border-white/10 z-10 backdrop-blur-md">
+                  <button
+                    type="button"
+                    onClick={() => setIsBatchModalOpen(false)}
+                    className="px-5 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-slate-200 font-bold text-xs cursor-pointer transition-colors min-h-[44px]"
+                  >
+                    {isTH ? 'ยกเลิก' : isKO ? '취소' : 'Cancel'}
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-6 py-2.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-black text-xs sm:text-sm cursor-pointer shadow-[0_0_24px_rgba(16,185,129,0.55)] border-2 border-emerald-200 transition-all flex items-center gap-2 active:scale-95 min-h-[44px]"
+                  >
+                    <Save className="w-4 h-4 stroke-[2.5]" />
+                    <span>
+                      {isTH
+                        ? `บันทึกข้อมูลและเชื่อมโยงประวัติ (${selectedPinIds.length} ตำแหน่ง)`
+                        : isKO
+                        ? `저장 및 이력 연동 (${selectedPinIds.length}개 위치)`
+                        : `Save & Link History (${selectedPinIds.length} pos)`}
+                    </span>
+                  </button>
+                </div>
+              </form>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* 1. Master Log Clear Modal */}
       <MasterLogClearModal

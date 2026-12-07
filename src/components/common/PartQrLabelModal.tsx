@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { UnifiedPartMasterRow } from '../../views/PartMasterView';
 import { formatPartQrPayload, getPartApplicableLines } from '../../utils/partQrUtils';
+import { useLanguage } from '../../i18n';
 
 interface PartQrLabelModalProps {
   isOpen: boolean;
@@ -97,6 +98,11 @@ export const IndustrialPartLabelCard: React.FC<IndustrialLabelCardProps> = ({
   qrDataUrl,
   id,
 }) => {
+  const { language } = useLanguage();
+  const isTH = language === 'TH';
+  const isKO = language === 'KO';
+  const tr = (th: string, en: string, ko: string) => (isTH ? th : isKO ? ko : en);
+
   const isDisposable =
     partRow.maintenanceType === 'DISPOSE' ||
     partRow.regrindStandard?.perGrindMm?.toLowerCase().includes('dispose');
@@ -133,7 +139,7 @@ export const IndustrialPartLabelCard: React.FC<IndustrialLabelCardProps> = ({
                 : 'border-emerald-600 bg-emerald-100 text-emerald-800'
             }`}
           >
-            {isDisposable ? 'DISPOSABLE (1 USE)' : 'REGRINDABLE (เจียรได้)'}
+            {isDisposable ? 'DISPOSABLE (1 USE)' : tr('REGRINDABLE (เจียรได้)', 'REGRINDABLE', 'REGRINDABLE (재연삭 가능)')}
           </span>
           <div className="text-[11px] font-black text-slate-900 mt-1">TOOLING ID</div>
           <div className="text-xs font-black text-black">{serialCode}</div>
@@ -167,7 +173,7 @@ export const IndustrialPartLabelCard: React.FC<IndustrialLabelCardProps> = ({
           <div className="grid grid-cols-2 gap-2 text-xs border border-slate-300 p-2 bg-slate-50">
             <div>
               <div className="text-[9px] text-slate-600 font-bold uppercase">
-                NEW SPEC (มาตรฐานใหม่):
+                {tr('NEW SPEC (มาตรฐานใหม่):', 'NEW SPEC:', 'NEW SPEC (신품 규격):')}
               </div>
               <div className="text-sm font-black text-black tabular-nums">
                 {partRow.newSpecMm ? `${partRow.newSpecMm.toFixed(2)} mm` : '-'}
@@ -175,7 +181,7 @@ export const IndustrialPartLabelCard: React.FC<IndustrialLabelCardProps> = ({
             </div>
             <div>
               <div className="text-[9px] text-slate-600 font-bold uppercase">
-                SCRAP LIMIT (ขีดจำกัดทิ้ง):
+                {tr('SCRAP LIMIT (ขีดจำกัดทิ้ง):', 'SCRAP LIMIT:', 'SCRAP LIMIT (폐기 한계):')}
               </div>
               <div className="text-sm font-black text-red-700 tabular-nums">
                 {partRow.scrapLimitMm ? `${partRow.scrapLimitMm.toFixed(2)} mm` : '-'}
@@ -183,7 +189,7 @@ export const IndustrialPartLabelCard: React.FC<IndustrialLabelCardProps> = ({
             </div>
             <div>
               <div className="text-[9px] text-slate-600 font-bold uppercase">
-                1-TIME GRIND (เจียรครั้งละ):
+                {tr('1-TIME GRIND (เจียรครั้งละ):', '1-TIME GRIND:', '1-TIME GRIND (1회 연삭량):')}
               </div>
               <div className="text-xs font-bold text-black tabular-nums">
                 {partRow.regrindStandard?.perGrindMm || '-'}
@@ -191,10 +197,10 @@ export const IndustrialPartLabelCard: React.FC<IndustrialLabelCardProps> = ({
             </div>
             <div>
               <div className="text-[9px] text-slate-600 font-bold uppercase">
-                MAX REGRIND (รอบสูงสุด):
+                {tr('MAX REGRIND (รอบสูงสุด):', 'MAX REGRIND:', 'MAX REGRIND (최대 횟수):')}
               </div>
               <div className="text-xs font-bold text-black tabular-nums">
-                {partRow.regrindStandard?.regrindCycles ?? '-'} รอบ
+                {partRow.regrindStandard?.regrindCycles ?? '-'} {tr('รอบ', 'cycles', '회')}
               </div>
             </div>
           </div>
@@ -237,6 +243,11 @@ export const PartQrLabelModal: React.FC<PartQrLabelModalProps> = ({
   onClose,
   partRow,
 }) => {
+  const { language } = useLanguage();
+  const isTH = language === 'TH';
+  const isKO = language === 'KO';
+  const tr = (th: string, en: string, ko: string) => (isTH ? th : isKO ? ko : en);
+
   const [copied, setCopied] = useState(false);
   const [imageCopied, setImageCopied] = useState(false);
   const [isGeneratingPng, setIsGeneratingPng] = useState(false);
@@ -351,14 +362,18 @@ export const PartQrLabelModal: React.FC<PartQrLabelModalProps> = ({
               <QrCode className="w-5 h-5 text-[#00FF00]" />
               <div>
                 <h2 className="text-sm font-bold text-white uppercase tracking-wider flex items-center gap-2">
-                  <span>QR CODE & BARCODE TOOLING LABEL</span>
+                  <span>{tr('ฉลาก QR CODE & บาร์โค้ดอะไหล่', 'QR CODE & BARCODE TOOLING LABEL', '금형 부품 QR 및 바코드 라벨')}</span>
                   <span className="text-[10px] bg-[#00FF00]/20 text-[#00FF00] border border-[#00FF00]/40 px-1.5 py-0.2 font-black flex items-center gap-1">
                     <Sparkles className="w-3 h-3" />
-                    <span>SCANNABLE HIGH-RES</span>
+                    <span>{tr('สแกนได้ทันที', 'SCANNABLE HIGH-RES', '고해상도 스캔')}</span>
                   </span>
                 </h2>
                 <p className="text-[11px] text-slate-400">
-                  ฉลากบาร์โค้ดติดชิ้นส่วนแม่พิมพ์ สแกนใช้งานจริงได้ 100% และดาวน์โหลด/คัดลอกไฟล์รูปภาพได้
+                  {tr(
+                    'ฉลากบาร์โค้ดติดชิ้นส่วนแม่พิมพ์ สแกนใช้งานจริงได้ 100% และดาวน์โหลด/คัดลอกไฟล์รูปภาพได้',
+                    '100% scannable die tooling QR & barcode label with PNG download and clipboard copy.',
+                    '100% 스캔 가능한 금형 부품 QR 및 바코드 라벨 (PNG 다운로드 및 이미지 복사 지원)'
+                  )}
                 </p>
               </div>
             </div>
@@ -385,11 +400,11 @@ export const PartQrLabelModal: React.FC<PartQrLabelModalProps> = ({
                     onChange={(e) => setSelectedSerialNo(e.target.value)}
                     className="bg-[#111111] text-[#00FF00] border border-[#555555] px-2 py-1 text-xs font-bold focus:outline-none"
                   >
-                    <option value="SN-01">SN-01 (Active Tool)</option>
-                    <option value="SN-02">SN-02 (Backup 1)</option>
-                    <option value="SN-03">SN-03 (Backup 2)</option>
-                    <option value="SN-04">SN-04 (In Regrind)</option>
-                    <option value="LOT-202501">LOT-202501 (Batch Stock)</option>
+                    <option value="SN-01">SN-01 ({tr('ชุดใช้งานหลัก', 'Active Tool', '사용 중')})</option>
+                    <option value="SN-02">SN-02 ({tr('สำรอง 1', 'Backup 1', '예비 1')})</option>
+                    <option value="SN-03">SN-03 ({tr('สำรอง 2', 'Backup 2', '예비 2')})</option>
+                    <option value="SN-04">SN-04 ({tr('กำลังเจียร', 'In Regrind', '연마 중')})</option>
+                    <option value="LOT-202501">LOT-202501 ({tr('สต็อกล็อต', 'Batch Stock', '배치 재고')})</option>
                   </select>
                 </div>
 
@@ -399,55 +414,59 @@ export const PartQrLabelModal: React.FC<PartQrLabelModalProps> = ({
                     onClick={handleDownloadPng}
                     disabled={isGeneratingPng}
                     className="px-3 py-1 bg-sky-900 hover:bg-sky-800 text-sky-200 border border-sky-600 text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-xs transition-colors whitespace-nowrap shrink-0"
-                    title="ดาวน์โหลดฉลากเป็นไฟล์รูปภาพ PNG ความละเอียดสูง"
+                    title={tr('ดาวน์โหลดฉลากเป็นไฟล์รูปภาพ PNG ความละเอียดสูง', 'Download high-res PNG label image', '고해상도 PNG 라벨 이미지 다운로드')}
                   >
                     <Download className="w-3.5 h-3.5 text-sky-300" />
-                    <span>{isGeneratingPng ? 'กำลังสร้าง...' : 'ดาวน์โหลดภาพ PNG'}</span>
+                    <span>{isGeneratingPng
+                      ? tr('กำลังสร้าง...', 'Generating...', '생성 중...')
+                      : tr('ดาวน์โหลดภาพ PNG', 'Download PNG', 'PNG 다운로드')}</span>
                   </button>
 
                   <button
                     type="button"
                     onClick={handleCopyImage}
                     className="px-3 py-1 bg-purple-900 hover:bg-purple-800 text-purple-200 border border-purple-600 text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-xs transition-colors whitespace-nowrap shrink-0"
-                    title="คัดลอกรูปภาพฉลากเข้า Clipboard"
+                    title={tr('คัดลอกรูปภาพฉลากเข้า Clipboard', 'Copy label image to clipboard', '클립보드에 라벨 이미지 복사')}
                   >
                     {imageCopied ? (
                       <Check className="w-3.5 h-3.5 text-[#00FF00]" />
                     ) : (
                       <ImageIcon className="w-3.5 h-3.5 text-purple-300" />
                     )}
-                    <span>{imageCopied ? 'คัดลอกรูปภาพแล้ว!' : 'คัดลอกรูปภาพ'}</span>
+                    <span>{imageCopied
+                      ? tr('คัดลอกรูปภาพแล้ว!', 'Image Copied!', '이미지 복사됨!')
+                      : tr('คัดลอกรูปภาพ', 'Copy Image', '이미지 복사')}</span>
                   </button>
 
                   <button
                     type="button"
                     onClick={handleCopyCode}
                     className="px-2.5 py-1 bg-[#282828] hover:bg-[#333333] text-slate-200 border border-[#555555] text-xs flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap shrink-0"
-                    title="คัดลอกข้อความใน QR Code"
+                    title={tr('คัดลอกข้อความใน QR Code', 'Copy QR code text payload', 'QR 코드 텍스트 복사')}
                   >
                     {copied ? (
                       <Check className="w-3.5 h-3.5 text-[#00FF00]" />
                     ) : (
                       <Copy className="w-3.5 h-3.5 text-slate-400" />
                     )}
-                    <span>{copied ? 'คัดลอกแล้ว' : 'Copy QR Text'}</span>
+                    <span>{copied ? tr('คัดลอกแล้ว', 'Copied', '복사됨') : tr('คัดลอกข้อความ QR', 'Copy QR Text', 'QR 텍스트 복사')}</span>
                   </button>
 
                   <button
                     type="button"
                     onClick={handlePrint}
                     className="px-3.5 py-1 bg-[#00FF00] hover:bg-[#00dd00] text-black text-xs font-black flex items-center gap-1.5 cursor-pointer shadow-xs transition-colors whitespace-nowrap shrink-0"
-                    title="พิมพ์สติ๊กเกอร์ความร้อน 100mm x 60mm"
+                    title={tr('พิมพ์สติ๊กเกอร์ความร้อน 100mm x 60mm', 'Print 100mm x 60mm thermal label', '100mm x 60mm 감열 라벨 인쇄')}
                   >
                     <Printer className="w-3.5 h-3.5" />
-                    <span>พิมพ์สติ๊กเกอร์ (Print Label)</span>
+                    <span>{tr('พิมพ์สติ๊กเกอร์ (Print Label)', 'Print Label', '라벨 인쇄 (Print Label)')}</span>
                   </button>
                 </div>
               </div>
 
               {/* Encoded QR Payload Verification Bar */}
               <div className="pt-2 border-t border-[#2c2c2c] flex items-center justify-between gap-2 text-[11px]">
-                <span className="text-slate-400 shrink-0">ข้อมูลที่ฝังใน QR Code:</span>
+                <span className="text-slate-400 shrink-0">{tr('ข้อมูลที่ฝังใน QR Code:', 'Encoded QR Payload:', 'QR 코드 내장 데이터:')}</span>
                 <span className="text-[#00FF00] font-bold truncate" title={qrScannableText}>
                   {qrScannableText}
                 </span>
@@ -504,29 +523,31 @@ export const PartQrLabelModal: React.FC<PartQrLabelModalProps> = ({
 
               <div className="p-3 bg-[#1e1e1e] border border-[#333333]">
                 <div className="text-slate-400 text-[10px] font-bold uppercase mb-1">
-                  INSTALLATION & SPARE MATRIX
+                  {tr('จำนวนติดตั้ง & สต็อกสำรอง', 'INSTALLATION & SPARE MATRIX', '장착 및 예비 재고 현황')}
                 </div>
                 <div className="space-y-1 text-slate-300 tabular-nums">
                   <div className="flex justify-between">
-                    <span>Total Active In Lines:</span>
+                    <span>{tr('รวมติดตั้งในทุกไลน์:', 'Total Active In Lines:', '전 라인 장착 합계:')}</span>
                     <span className="text-[#FFCC00] font-bold">
                       {partRow.installQty?.totalQty || 0} EA
                     </span>
                   </div>
                   <div className="flex justify-between">
-                    <span>Recommended Safety Stock:</span>
+                    <span>{tr('สต็อกปลอดภัยแนะนำ:', 'Recommended Safety Stock:', '권장 안전 재고:')}</span>
                     <span className="text-cyan-400 font-bold">
                       {Math.max(2, Math.ceil((partRow.installQty?.totalQty || 0) * 0.2))} EA
                     </span>
                   </div>
                   <div className="flex justify-between">
-                    <span>Maintenance Strategy:</span>
+                    <span>{tr('แนวทางซ่อมบำรุง:', 'Maintenance Strategy:', '유지보수 방식:')}</span>
                     <span
                       className={
                         isDisposable ? 'text-red-400 font-bold' : 'text-emerald-400 font-bold'
                       }
                     >
-                      {isDisposable ? 'One-time use (ทิ้ง)' : 'Regrind & Sharpen'}
+                      {isDisposable
+                        ? tr('One-time use (ทิ้ง)', 'One-time use (Dispose)', '1회용 (폐기)')
+                        : tr('เจียรลับคมใช้ซ้ำ', 'Regrind & Sharpen', '연마 후 재사용')}
                     </span>
                   </div>
                 </div>
@@ -539,7 +560,7 @@ export const PartQrLabelModal: React.FC<PartQrLabelModalProps> = ({
                 <div className="text-slate-300 text-[11px] leading-relaxed italic">
                   {partRow.regrindStandard?.note && partRow.regrindStandard.note !== '-'
                     ? partRow.regrindStandard.note
-                    : 'มาตรฐานการเจียรตามแบบ Drawing มาตรฐานประจำโรงงาน'}
+                    : tr('มาตรฐานการเจียรตามแบบ Drawing มาตรฐานประจำโรงงาน', 'Standard regrinding per factory drawing specification.', '공장 표준 도면 사양에 따른 연삭 기준.')}
                 </div>
               </div>
             </div>
@@ -556,7 +577,7 @@ export const PartQrLabelModal: React.FC<PartQrLabelModalProps> = ({
               onClick={onClose}
               className="px-4 py-1.5 bg-[#333333] hover:bg-[#444444] text-white font-bold cursor-pointer"
             >
-              ปิดหน้าต่าง
+              {tr('ปิดหน้าต่าง', 'Close', '닫기')}
             </button>
           </div>
         </div>

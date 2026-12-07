@@ -7,9 +7,9 @@ import {
   Eye, 
   EyeOff, 
   SlidersHorizontal, 
-  RotateCcw,
-  GripVertical
+  RotateCcw
 } from 'lucide-react';
+import { useLanguage } from '../../i18n';
 
 export interface ColumnDef<T> {
   id: string;
@@ -71,8 +71,14 @@ export function ResizableReorderableTable<T>({
   data,
   keyExtractor,
   className = '',
-  emptyMessage = 'ไม่พบข้อมูล'
+  emptyMessage
 }: ResizableReorderableTableProps<T>) {
+  const { language } = useLanguage();
+  const isTH = language === 'TH';
+  const isKO = language === 'KO';
+  const tr = (th: string, en: string, ko: string) => (isTH ? th : isKO ? ko : en);
+  const resolvedEmptyMessage = emptyMessage || tr('ไม่พบข้อมูล', 'No data found', '데이터가 없습니다');
+
   // State for column order (array of column IDs)
   const [colOrder, setColOrder] = useState<string[]>(initialColumns.map(c => c.id));
   
@@ -187,16 +193,22 @@ export function ResizableReorderableTable<T>({
       {/* Column Customizer Toolbar */}
       <div className="flex items-center justify-between px-2 py-1 bg-slate-950/80 border border-slate-800 rounded-lg text-xs">
         <div className="text-slate-400 font-mono flex items-center gap-2">
-          <span>ความกว้างและลำดับคอลัมน์ปรับแต่งได้ (Resizable & Reorderable Table)</span>
+          <span>
+            {tr(
+              'ความกว้างและลำดับคอลัมน์ปรับแต่งได้ (Resizable & Reorderable Table)',
+              'Resizable & Reorderable Table Columns',
+              '열 너비 및 순서 사용자 지정 가능'
+            )}
+          </span>
         </div>
         
-                <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2">
           <div className="flex items-center gap-1 bg-slate-900 border border-slate-700 rounded mr-2">
             <button
               type="button"
               onClick={() => scrollTable('left')}
               className="p-1 hover:bg-slate-800 text-slate-400 hover:text-white rounded-l transition-colors"
-              title="เลื่อนซ้าย"
+              title={tr('เลื่อนซ้าย', 'Scroll Left', '왼쪽으로 스크롤')}
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
@@ -205,7 +217,7 @@ export function ResizableReorderableTable<T>({
               type="button"
               onClick={() => scrollTable('right')}
               className="p-1 hover:bg-slate-800 text-slate-400 hover:text-white rounded-r transition-colors"
-              title="เลื่อนขวา"
+              title={tr('เลื่อนขวา', 'Scroll Right', '오른쪽으로 스크롤')}
             >
               <ChevronRight className="w-4 h-4" />
             </button>
@@ -214,17 +226,19 @@ export function ResizableReorderableTable<T>({
           <button
             type="button"
             onClick={() => setShowColSettings(!showColSettings)}
-            className="px-2.5 py-1 rounded bg-slate-900 border border-slate-700 hover:bg-slate-800 text-cyan-300 font-mono flex items-center gap-1.5 transition-colors"
+            className="px-2.5 py-1 rounded bg-slate-900 border border-slate-700 hover:bg-slate-800 text-cyan-300 font-mono flex items-center gap-1.5 transition-colors cursor-pointer"
           >
             <SlidersHorizontal className="w-3.5 h-3.5" />
-            <span>ปรับแต่งคอลัมน์ ({orderedColumns.length}/{initialColumns.length})</span>
+            <span>
+              {tr('ปรับแต่งคอลัมน์', 'Customize Columns', '열 설정')} ({orderedColumns.length}/{initialColumns.length})
+            </span>
           </button>
           
           <button
             type="button"
             onClick={resetLayout}
-            title="รีเซ็ตตำแหน่งและความกว้างเดิม"
-            className="p-1 rounded bg-slate-900 border border-slate-800 text-slate-400 hover:text-white transition-colors"
+            title={tr('รีเซ็ตตำแหน่งและความกว้างเดิม', 'Reset default order & width', '기본 위치 및 너비 초기화')}
+            className="p-1 rounded bg-slate-900 border border-slate-800 text-slate-400 hover:text-white transition-colors cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" />
           </button>
@@ -235,8 +249,10 @@ export function ResizableReorderableTable<T>({
       {showColSettings && (
         <div className="p-3 bg-slate-900 border border-slate-700 rounded-lg text-xs space-y-2 animate-fadeIn">
           <div className="font-bold text-cyan-300 font-mono border-b border-slate-800 pb-1 flex items-center justify-between">
-            <span>การแสดงผลและการจัดลำดับคอลัมน์ (Column Controls)</span>
-            <span className="text-[11px] text-slate-400 font-normal">กดลูกศรเพื่อเลื่อนตำแหน่ง หรือสวิตช์เปิด/ปิด</span>
+            <span>{tr('การแสดงผลและการจัดลำดับคอลัมน์ (Column Controls)', 'Column Visibility & Ordering', '열 표시 및 순서 제어')}</span>
+            <span className="text-[11px] text-slate-400 font-normal">
+              {tr('กดลูกศรเพื่อเลื่อนตำแหน่ง หรือสวิตช์เปิด/ปิด', 'Use arrows to reorder or toggle visibility', '화살표로 순서를 바꾸거나 표시 여부를 전환하세요')}
+            </span>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2 pt-1">
@@ -252,7 +268,7 @@ export function ResizableReorderableTable<T>({
                       type="button"
                       onClick={() => setColVisibility(prev => ({ ...prev, [colId]: !isVisible }))}
                       className={`p-1 rounded border ${isVisible ? 'bg-cyan-950 border-cyan-500 text-cyan-300' : 'bg-slate-900 border-slate-800 text-slate-600'}`}
-                      title={isVisible ? 'ซ่อนคอลัมน์นี้' : 'แสดงคอลัมน์นี้'}
+                      title={isVisible ? tr('ซ่อนคอลัมน์นี้', 'Hide column', '이 열 숨기기') : tr('แสดงคอลัมน์นี้', 'Show column', '이 열 표시')}
                     >
                       {isVisible ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}
                     </button>
@@ -330,7 +346,7 @@ export function ResizableReorderableTable<T>({
                             type="button"
                             onClick={() => moveColumn(idx, 'left')}
                             className="p-0.5 hover:bg-[#333333] text-slate-300 hover:text-white"
-                            title="ย้ายไปซ้าย"
+                            title={tr('ย้ายไปซ้าย', 'Move Left', '왼쪽으로 이동')}
                           >
                             <ArrowLeft className="w-3 h-3" />
                           </button>
@@ -340,7 +356,7 @@ export function ResizableReorderableTable<T>({
                             type="button"
                             onClick={() => moveColumn(idx, 'right')}
                             className="p-0.5 hover:bg-[#333333] text-slate-300 hover:text-white"
-                            title="ย้ายไปขวา"
+                            title={tr('ย้ายไปขวา', 'Move Right', '오른쪽으로 이동')}
                           >
                             <ArrowRight className="w-3 h-3" />
                           </button>
@@ -352,7 +368,7 @@ export function ResizableReorderableTable<T>({
                     <div
                       onMouseDown={e => handleResizeStart(e, col.id)}
                       className="absolute right-0 top-0 bottom-0 w-3 -mr-1.5 cursor-col-resize hover:bg-[#00ff00] active:bg-[#00ff00] transition-colors z-30 flex items-center justify-center opacity-0 group-hover:opacity-100"
-                      title="คลิกลากเพื่อปรับขนาดคอลัมน์ได้อย่างอิสระ"
+                      title={tr('คลิกลากเพื่อปรับขนาดคอลัมน์ได้อย่างอิสระ', 'Drag to resize column', '드래그하여 열 너비 조정')}
                     >
                       <div className="w-0.5 h-4 bg-[#00ff00]" />
                     </div>
@@ -366,8 +382,8 @@ export function ResizableReorderableTable<T>({
           <tbody className="divide-y divide-slate-800/80 font-mono font-bold text-xs sm:text-sm">
             {data.length === 0 ? (
               <tr>
-                <td colSpan={orderedColumns.length} className="px-4 py-8 text-center text-slate-500 font-thai">
-                  {emptyMessage}
+                <td colSpan={orderedColumns.length} className="px-4 py-8 text-center text-slate-500 font-sans">
+                  {resolvedEmptyMessage}
                 </td>
               </tr>
             ) : (

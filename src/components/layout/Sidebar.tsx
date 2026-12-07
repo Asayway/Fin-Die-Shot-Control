@@ -6,10 +6,11 @@ import {
   Settings,
   ChevronLeft,
   ChevronRight,
-  Network
+  Network,
+  BookOpen
 } from 'lucide-react';
 import { UserRole, AppTheme } from '../../types';
-import { useTranslation, LanguageCode } from '../../i18n';
+import { useTranslation, useLanguage, LanguageCode } from '../../i18n';
 
 interface NavItem {
   id: string;
@@ -42,6 +43,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onToggleCollapse
 }) => {
   const { t } = useTranslation();
+  const { language } = useLanguage();
+  const isTH = language === 'TH';
+  const isKO = language === 'KO';
 
   const sections: NavSection[] = [
     {
@@ -86,6 +90,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
     }
   ];
 
+  const manualItem: NavItem = {
+    id: 'operator-guide',
+    label: t('sidebar.operatorGuide', { defaultValue: 'Operator Guide' }),
+    icon: BookOpen
+  };
+
   return (
     <>
       {/* Mobile Drawer Backdrop (Mobile only) */}
@@ -110,12 +120,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <div className="p-2 border-b flex items-center justify-between border-white/10 bg-transparent">
             <button
               onClick={onToggleCollapse}
-              className={`p-1.5 rounded-2xl transition-all border border-white/10 hover:border-white/25 bg-white/[0.04] hover:bg-white/[0.08] text-white hover:text-cyan-400 cursor-pointer active:scale-95 ${collapsed ? 'w-full flex justify-center' : 'ml-auto'}`}
-              title={collapsed ? "Expand Sidebar" : "Collapse Sidebar"}
+              className={`p-1.5 rounded-2xl transition-all border border-white/10 hover:border-white/25 bg-white/[0.04] hover:bg-white/[0.08] text-white hover:text-emerald-400 cursor-pointer active:scale-95 ${collapsed ? 'w-full flex justify-center' : 'ml-auto'}`}
+              title={
+                collapsed
+                  ? isTH ? 'ขยายแถบเมนู' : isKO ? '사이드바 펼치기' : 'Expand Sidebar'
+                  : isTH ? 'ย่อแถบเมนู' : isKO ? '사이드바 접기' : 'Collapse Sidebar'
+              }
               aria-label="Toggle Sidebar Collapse"
             >
               {collapsed ? (
-                <ChevronRight className="w-4 h-4 text-cyan-400" />
+                <ChevronRight className="w-4 h-4 text-emerald-400" />
               ) : (
                 <ChevronLeft className="w-4 h-4 text-slate-300" />
               )}
@@ -187,6 +201,46 @@ export const Sidebar: React.FC<SidebarProps> = ({
               </div>
             </div>
           ))}
+        </div>
+
+        {/* Pinned Bottom Category: Operator Manual */}
+        <div className="mt-auto p-2 pt-2.5 border-t border-white/10 bg-white/[0.02] rounded-b-3xl flex-shrink-0">
+          {!collapsed && (
+            <div className="px-2 pb-1">
+              <div className="text-[9px] font-bold font-mono tracking-widest uppercase text-emerald-400/90">
+                {t('sidebar.manual', { defaultValue: 'MANUAL & HELP' })}
+              </div>
+            </div>
+          )}
+          <button
+            onClick={() => {
+              onNavigate(manualItem.id);
+              if (typeof window !== 'undefined' && window.innerWidth < 768 && onToggleCollapse) {
+                onToggleCollapse();
+              }
+            }}
+            className={`liquid-pill w-full flex items-center gap-2.5 px-3 py-2.5 text-left ios-spring rounded-2xl group cursor-pointer active:scale-95 ${
+              activeRoute === manualItem.id
+                ? 'bg-emerald-500/20 text-emerald-200 border border-emerald-400/50 shadow-[0_0_15px_rgba(16,185,129,0.25)] font-bold'
+                : 'text-emerald-100/90 bg-emerald-950/25 hover:bg-emerald-950/50 border border-emerald-500/25 hover:border-emerald-400/50'
+            } ${collapsed ? 'justify-center px-0' : ''}`}
+            title={manualItem.label}
+          >
+            <BookOpen
+              className={`w-4 h-4 flex-shrink-0 transition-colors ${
+                activeRoute === manualItem.id ? 'text-emerald-300' : 'text-emerald-400 group-hover:text-emerald-300'
+              }`}
+            />
+            {!collapsed && (
+              <div className="flex-1 min-w-0 truncate">
+                <div className={`text-[12px] tracking-tight truncate leading-tight ${
+                  activeRoute === manualItem.id ? 'text-emerald-200 font-bold' : 'text-emerald-100 group-hover:text-white font-semibold'
+                }`}>
+                  {manualItem.label}
+                </div>
+              </div>
+            )}
+          </button>
         </div>
       </aside>
     </>

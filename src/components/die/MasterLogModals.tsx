@@ -99,12 +99,21 @@ export const saveStoredMasterLogs = (logs: PinHistoryEntry[]) => {
 };
 
 // Generate realistic factory baseline maintenance logs
-export const generateStandardMasterHistory = (targetScope: ProductionLineId | 'ALL' = 'ALL'): PinHistoryEntry[] => {
-  const lines: ProductionLineId[] = targetScope === 'ALL' 
+export const generateStandardMasterHistory = (
+  targetScope: ProductionLineId | 'ALL' = 'ALL',
+  language: LanguageCode = 'TH'
+): PinHistoryEntry[] => {
+  const isTH = language === 'TH';
+  const isKO = language === 'KO';
+  const lines: ProductionLineId[] = targetScope === 'ALL'
     ? ['E1', 'E2', 'E3 SLIT', 'E3 WL+', 'E3 New Cor', 'E4', 'E5']
     : [targetScope];
 
-  const technicians = ['ช่างสมชาย (Toolroom Lead)', 'ช่างวิชัย (Die Specialist)', 'ช่างประเสริฐ (Maintenance Tech)', 'ช่างกิตติศักดิ์ (Senior Tech)', 'ช่างสุรชัย (Press Specialist)'];
+  const technicians = isTH
+    ? ['ช่างสมชาย (Toolroom Lead)', 'ช่างวิชัย (Die Specialist)', 'ช่างประเสริฐ (Maintenance Tech)', 'ช่างกิตติศักดิ์ (Senior Tech)', 'ช่างสุรชัย (Press Specialist)']
+    : isKO
+    ? ['김철수 (Toolroom Lead)', '이영호 (Die Specialist)', '박민준 (Maintenance Tech)', '정성우 (Senior Tech)', '최지훈 (Press Specialist)']
+    : ['Somchai (Toolroom Lead)', 'Wichai (Die Specialist)', 'Prasert (Maintenance Tech)', 'Kittisak (Senior Tech)', 'Surachai (Press Specialist)'];
   const generatedLogs: PinHistoryEntry[] = [];
   const now = new Date();
 
@@ -124,11 +133,15 @@ export const generateStandardMasterHistory = (targetScope: ProductionLineId | 'A
       pinCode: 'P01',
       partName: `${s1.shortName} Punch Pin`,
       actionType: 'REPLACE_NEW',
-      actionLabelTh: 'เปลี่ยนอะไหล่ใหม่ (Replace New)',
+      actionLabelTh: getLocalizedActionLabel('REPLACE_NEW', language),
       machineShot: 1250000 + lineIdx * 150000,
       pinShot: 350000,
       technician: technicians[lineIdx % technicians.length],
-      remarks: 'เปลี่ยนอะไหล่ใหม่ตามรอบอายุการใช้งาน (Preventive Maintenance Schedule)'
+      remarks: isTH
+        ? 'เปลี่ยนอะไหล่ใหม่ตามรอบอายุการใช้งาน (Preventive Maintenance Schedule)'
+        : isKO
+        ? '수명 주기에 따른 신품 부품 정기 교체 (Preventive Maintenance Schedule)'
+        : 'Replaced with new part per preventive maintenance schedule'
     });
 
     // Stage 2: Slit or Second Stage - Regrind Blade
@@ -144,13 +157,17 @@ export const generateStandardMasterHistory = (targetScope: ProductionLineId | 'A
         pinCode: 'B01',
         partName: `${s2.shortName} Die / Blade`,
         actionType: 'REGRIND',
-        actionLabelTh: 'ส่งเจียรลับคม (Regrind)',
+        actionLabelTh: getLocalizedActionLabel('REGRIND', language),
         machineShot: 1180000 + lineIdx * 120000,
         pinShot: 180000,
         technician: technicians[(lineIdx + 1) % technicians.length],
         regrindDepthMm: 0.20,
         shimThicknessMm: 0.20,
-        remarks: 'เจียรลับคมรอบมาตรฐาน (Standard Regrind) รองแผ่นชิม 0.20mm'
+        remarks: isTH
+          ? 'เจียรลับคมรอบมาตรฐาน (Standard Regrind) รองแผ่นชิม 0.20mm'
+          : isKO
+          ? '표준 주기 재연마 작업 완료 (심 0.20mm 보정)'
+          : 'Standard regrind cycle completed with 0.20mm shim compensation'
       });
     }
 
@@ -167,11 +184,15 @@ export const generateStandardMasterHistory = (targetScope: ProductionLineId | 'A
         pinCode: 'F01',
         partName: `${s3.shortName} Forming Die`,
         actionType: 'BROKEN',
-        actionLabelTh: 'แจ้งชำรุด / แตกหัก (Broken Alert)',
+        actionLabelTh: getLocalizedActionLabel('BROKEN', language),
         machineShot: 950000 + lineIdx * 90000,
         pinShot: 140000,
         technician: technicians[(lineIdx + 2) % technicians.length],
-        remarks: 'ตรวจพบรอยบิ่นขอบชิ้นงาน (Chipping observed on fin collar) ถอดเปลี่ยนอะไหล่สำรอง'
+        remarks: isTH
+          ? 'ตรวจพบรอยบิ่นขอบชิ้นงาน (Chipping observed on fin collar) ถอดเปลี่ยนอะไหล่สำรอง'
+          : isKO
+          ? '제품 끝단 치핑(Chipping) 발견으로 예비 부품 긴급 교체 완료'
+          : 'Chipping observed on fin collar; replaced with spare part'
       });
     }
 
@@ -188,11 +209,15 @@ export const generateStandardMasterHistory = (targetScope: ProductionLineId | 'A
         pinCode: 'ALL',
         partName: `${sLast.shortName} Full Assembly`,
         actionType: 'SETUP_CHANGE',
-        actionLabelTh: 'Toolroom Setup Overhaul',
+        actionLabelTh: getLocalizedActionLabel('SETUP_CHANGE', language),
         machineShot: 800000 + lineIdx * 80000,
         pinShot: 250000,
         technician: technicians[(lineIdx + 3) % technicians.length],
-        remarks: 'ตรวจสอบระยะประกบ Alignment และโอเวอร์ฮอลล์ประจำไตรมาส (Quarterly Overhaul)'
+        remarks: isTH
+          ? 'ตรวจสอบระยะประกบ Alignment และโอเวอร์ฮอลล์ประจำไตรมาส (Quarterly Overhaul)'
+          : isKO
+          ? '분기별 정기 오버홀 및 금형 얼라인먼트(Alignment) 점검 완료'
+          : 'Alignment verification and quarterly die overhaul completed'
       });
     }
   });
@@ -442,7 +467,7 @@ export const MasterLogSetModal: React.FC<SetModalProps> = ({
   if (!isOpen) return null;
 
   const handleExecuteSeed = () => {
-    let generated = generateStandardMasterHistory(seedScope);
+    let generated = generateStandardMasterHistory(seedScope, language);
     if (seedType === 'REGRIND_FOCUS') {
       generated = generated.map(g => ({
         ...g,
@@ -450,14 +475,22 @@ export const MasterLogSetModal: React.FC<SetModalProps> = ({
         actionLabelTh: getLocalizedActionLabel('REGRIND', language),
         regrindDepthMm: 0.20,
         shimThicknessMm: 0.20,
-        remarks: 'เจียรลับคมใบมีดและคมตัดตามรอบ (Standard Regrind Cycle)'
+        remarks: isTH
+          ? 'เจียรลับคมใบมีดและคมตัดตามรอบ (Standard Regrind Cycle)'
+          : isKO
+          ? '블레이드 및 절단날 정기 재연마 작업 완료 (Standard Regrind Cycle)'
+          : 'Blade & cutting edge regrind completed (Standard Regrind Cycle)'
       }));
     } else if (seedType === 'DEFECT_FOCUS') {
       generated = generated.map(g => ({
         ...g,
         actionType: 'BROKEN',
         actionLabelTh: getLocalizedActionLabel('BROKEN', language),
-        remarks: 'ตรวจพบบิ่นแตกร้าวระหว่างผลิต เปลี่ยนอะไหล่เร่งด่วน (Emergency Replacement)'
+        remarks: isTH
+          ? 'ตรวจพบบิ่นแตกร้าวระหว่างผลิต เปลี่ยนอะไหล่เร่งด่วน (Emergency Replacement)'
+          : isKO
+          ? '생산 중 파손/크랙 감지로 인한 긴급 교체 (Emergency Replacement)'
+          : 'Chipping/cracking detected during run; emergency replacement completed'
       }));
     }
     onApplySeed(generated, seedScope);
@@ -466,7 +499,7 @@ export const MasterLogSetModal: React.FC<SetModalProps> = ({
 
   const handleExecuteManual = (e: React.FormEvent) => {
     e.preventDefault();
-    const actionLabelTh = getLocalizedActionLabel(manualAction, 'TH');
+    const actionLabelTh = getLocalizedActionLabel(manualAction, language);
     const stageObj = stages.find(s => s.stageId === manualStageId);
 
     const newLog: PinHistoryEntry = {

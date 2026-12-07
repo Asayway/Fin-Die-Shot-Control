@@ -20,6 +20,7 @@ import {
   getPartApplicableLines,
 } from '../../utils/partQrUtils';
 import { IndustrialPartLabelCard } from './PartQrLabelModal';
+import { useLanguage } from '../../i18n';
 
 interface BatchPartQrPrintModalProps {
   isOpen: boolean;
@@ -37,6 +38,11 @@ export const BatchPartQrPrintModal: React.FC<BatchPartQrPrintModalProps> = ({
   allParts,
   filteredParts,
 }) => {
+  const { language } = useLanguage();
+  const isTH = language === 'TH';
+  const isKO = language === 'KO';
+  const tr = (th: string, en: string, ko: string) => (isTH ? th : isKO ? ko : en);
+
   const hasActiveExternalFilter = filteredParts.length < allParts.length;
   const [scopeMode, setScopeMode] = useState<ScopeMode>('ALL');
   const [lineFilter, setLineFilter] = useState<string>('ALL');
@@ -198,7 +204,11 @@ export const BatchPartQrPrintModal: React.FC<BatchPartQrPrintModalProps> = ({
                   BATCH PRINT ALL PART QR CODES
                 </h2>
                 <p className="text-[11px] text-slate-400 truncate">
-                  พิมพ์ฉลาก QR Code ทุกรายการพร้อมกัน (ข้อมูลใน QR: ชื่อชิ้นงาน + ไลน์ที่ใช้งาน)
+                  {tr(
+                    'พิมพ์ฉลาก QR Code ทุกรายการพร้อมกัน (ข้อมูลใน QR: ชื่อชิ้นงาน + ไลน์ที่ใช้งาน)',
+                    'Batch print QR code labels for all parts (QR Payload: Part Name + Applicable Lines)',
+                    '모든 부품 QR 코드 라벨 일괄 인쇄 (QR 데이터: 부품명 + 적용 라인)'
+                  )}
                 </p>
               </div>
             </div>
@@ -206,7 +216,7 @@ export const BatchPartQrPrintModal: React.FC<BatchPartQrPrintModalProps> = ({
               type="button"
               onClick={onClose}
               className="p-1.5 hover:bg-[#333333] text-slate-400 hover:text-white transition-colors cursor-pointer shrink-0"
-              aria-label="ปิดหน้าต่าง"
+              aria-label={tr('ปิดหน้าต่าง', 'Close window', '창 닫기')}
             >
               <X className="w-5 h-5" />
             </button>
@@ -228,7 +238,7 @@ export const BatchPartQrPrintModal: React.FC<BatchPartQrPrintModalProps> = ({
                           : 'text-slate-300 hover:text-white'
                       }`}
                     >
-                      ตามตัวกรองตาราง ({filteredParts.length})
+                      {tr(`ตามตัวกรองตาราง (${filteredParts.length})`, `Filtered (${filteredParts.length})`, `필터 적용 (${filteredParts.length})`)}
                     </button>
                     <button
                       type="button"
@@ -239,7 +249,7 @@ export const BatchPartQrPrintModal: React.FC<BatchPartQrPrintModalProps> = ({
                           : 'text-slate-300 hover:text-white'
                       }`}
                     >
-                      ทั้งหมด ({allParts.length})
+                      {tr(`ทั้งหมด (${allParts.length})`, `All (${allParts.length})`, `전체 (${allParts.length})`)}
                     </button>
                   </div>
                 )}
@@ -249,10 +259,10 @@ export const BatchPartQrPrintModal: React.FC<BatchPartQrPrintModalProps> = ({
                   onChange={(e) => setLineFilter(e.target.value)}
                   className="bg-[#111111] text-white border border-[#555555] px-2.5 py-1.5 text-xs font-bold focus:outline-none focus:border-[#00FF00]"
                 >
-                  <option value="ALL">ทุกไลน์ผลิต (All Lines)</option>
+                  <option value="ALL">{tr('ทุกไลน์ผลิต (All Lines)', 'All Production Lines', '전체 생산 라인 (All Lines)')}</option>
                   {CANONICAL_LINE_ORDER.map((line) => (
                     <option key={line} value={line}>
-                      เฉพาะไลน์ {line}
+                      {tr(`เฉพาะไลน์ ${line}`, `Line ${line} Only`, `${line} 라인만`)}
                     </option>
                   ))}
                 </select>
@@ -263,7 +273,7 @@ export const BatchPartQrPrintModal: React.FC<BatchPartQrPrintModalProps> = ({
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="ค้นหาชื่อชิ้นงาน / รหัส..."
+                    placeholder={tr('ค้นหาชื่อชิ้นงาน / รหัส...', 'Search part name / code...', '부품명 / 코드 검색...')}
                     className="bg-[#111111] text-white border border-[#555555] pl-8 pr-3 py-1.5 text-xs w-52 focus:outline-none focus:border-[#00FF00]"
                   />
                 </div>
@@ -282,7 +292,7 @@ export const BatchPartQrPrintModal: React.FC<BatchPartQrPrintModalProps> = ({
                     }`}
                   >
                     <Grid3X3 className="w-3.5 h-3.5" />
-                    <span>ตารางสติ๊กเกอร์ A4</span>
+                    <span>{tr('ตารางสติ๊กเกอร์ A4', 'A4 Sticker Grid', 'A4 스티커 그리드')}</span>
                   </button>
                   <button
                     type="button"
@@ -294,7 +304,7 @@ export const BatchPartQrPrintModal: React.FC<BatchPartQrPrintModalProps> = ({
                     }`}
                   >
                     <FileText className="w-3.5 h-3.5" />
-                    <span>สติ๊กเกอร์เต็มใบ 100×60mm</span>
+                    <span>{tr('สติ๊กเกอร์เต็มใบ 100×60mm', 'Full Thermal 100×60mm', '100×60mm 감열 라벨')}</span>
                   </button>
                 </div>
 
@@ -328,8 +338,8 @@ export const BatchPartQrPrintModal: React.FC<BatchPartQrPrintModalProps> = ({
                   )}
                   <span>
                     {isGenerating
-                      ? `กำลังสร้าง QR (${generatedCount}/${visibleParts.length})`
-                      : `สั่งพิมพ์ทั้งหมด (${selectedParts.length} รายการ)`}
+                      ? tr(`กำลังสร้าง QR (${generatedCount}/${visibleParts.length})`, `Generating QR (${generatedCount}/${visibleParts.length})`, `QR 생성 중 (${generatedCount}/${visibleParts.length})`)
+                      : tr(`สั่งพิมพ์ทั้งหมด (${selectedParts.length} รายการ)`, `Print Selected (${selectedParts.length})`, `선택 인쇄 (${selectedParts.length}건)`)}
                   </span>
                 </button>
               </div>
@@ -339,15 +349,15 @@ export const BatchPartQrPrintModal: React.FC<BatchPartQrPrintModalProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#2c2c2c] text-xs">
               <div className="flex items-center gap-3 text-slate-300 tabular-nums">
                 <span>
-                  แสดงทั้งหมด <strong className="text-white">{visibleParts.length}</strong> รายการ
+                  {tr('แสดงทั้งหมด', 'Showing', '표시:')} <strong className="text-white">{visibleParts.length}</strong> {tr('รายการ', 'items', '건')}
                 </span>
                 <span className="text-slate-600">|</span>
                 <span>
-                  เลือกพิมพ์ <strong className="text-[#00FF00]">{selectedParts.length}</strong> รายการ
+                  {tr('เลือกพิมพ์', 'Selected for Print', '인쇄 선택:')} <strong className="text-[#00FF00]">{selectedParts.length}</strong> {tr('รายการ', 'items', '건')}
                 </span>
                 <span className="text-slate-600">|</span>
                 <span className="text-[11px] text-slate-400">
-                  คลิกที่การ์ดเพื่อเลือก/ยกเลิกการพิมพ์เฉพาะรายการ
+                  {tr('คลิกที่การ์ดเพื่อเลือก/ยกเลิกการพิมพ์เฉพาะรายการ', 'Click any card to toggle print selection', '카드를 클릭하여 인쇄 여부를 선택/해제하세요')}
                 </span>
               </div>
               <div className="flex items-center gap-2">
@@ -357,7 +367,7 @@ export const BatchPartQrPrintModal: React.FC<BatchPartQrPrintModalProps> = ({
                   className="px-2.5 py-1 bg-[#282828] hover:bg-[#333333] text-slate-200 border border-[#555555] text-[11px] font-bold flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
                 >
                   <CheckSquare className="w-3.5 h-3.5 text-[#00FF00]" />
-                  <span>เลือกทั้งหมด</span>
+                  <span>{tr('เลือกทั้งหมด', 'Select All', '전체 선택')}</span>
                 </button>
                 <button
                   type="button"
@@ -365,7 +375,7 @@ export const BatchPartQrPrintModal: React.FC<BatchPartQrPrintModalProps> = ({
                   className="px-2.5 py-1 bg-[#282828] hover:bg-[#333333] text-slate-300 border border-[#555555] text-[11px] font-bold flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
                 >
                   <Square className="w-3.5 h-3.5 text-slate-400" />
-                  <span>ล้างการเลือก</span>
+                  <span>{tr('ล้างการเลือก', 'Clear Selection', '선택 해제')}</span>
                 </button>
               </div>
             </div>
@@ -376,7 +386,7 @@ export const BatchPartQrPrintModal: React.FC<BatchPartQrPrintModalProps> = ({
             {visibleParts.length === 0 ? (
               <div className="h-60 flex flex-col items-center justify-center text-slate-400 text-xs gap-2 border border-dashed border-[#333333]">
                 <QrCode className="w-8 h-8 text-slate-600" />
-                <span>ไม่พบรายการชิ้นส่วนที่ตรงกับเงื่อนไขการค้นหา</span>
+                <span>{tr('ไม่พบรายการชิ้นส่วนที่ตรงกับเงื่อนไขการค้นหา', 'No parts matched your search criteria.', '검색 조건과 일치하는 부품이 없습니다.')}</span>
               </div>
             ) : layoutMode === 'A4_GRID' ? (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -410,7 +420,7 @@ export const BatchPartQrPrintModal: React.FC<BatchPartQrPrintModalProps> = ({
                             isSelected ? 'bg-black text-[#00FF00]' : 'bg-slate-200 text-slate-600'
                           }`}
                         >
-                          {isSelected ? 'เลือก' : 'ข้าม'}
+                          {isSelected ? tr('เลือก', 'PICK', '선택') : tr('ข้าม', 'SKIP', '제외')}
                         </span>
                       </div>
 
@@ -490,14 +500,18 @@ export const BatchPartQrPrintModal: React.FC<BatchPartQrPrintModalProps> = ({
           {/* Footer */}
           <div className="bg-[#242424] border-t border-[#444444] px-4 py-2.5 flex items-center justify-between text-xs text-slate-400">
             <span>
-              ข้อมูลใน QR Code ทุกรายการ: รูปแบบ &lt;ชื่อชิ้นงาน&gt; &lt;ไลน์ที่ใช้งาน&gt; (เช่น PIERCE PUNCH (Ø5) E2 E4 E5)
+              {tr(
+                'ข้อมูลใน QR Code ทุกรายการ: รูปแบบ <ชื่อชิ้นงาน> <ไลน์ที่ใช้งาน> (เช่น PIERCE PUNCH (Ø5) E2 E4 E5)',
+                'QR Payload Format: <Part Name> <Applicable Lines> (e.g. PIERCE PUNCH (Ø5) E2 E4 E5)',
+                '모든 QR 코드 형식: <부품명> <적용 라인> (예: PIERCE PUNCH (Ø5) E2 E4 E5)'
+              )}
             </span>
             <button
               type="button"
               onClick={onClose}
               className="px-4 py-1.5 bg-[#333333] hover:bg-[#444444] text-white font-bold cursor-pointer whitespace-nowrap shrink-0"
             >
-              ปิดหน้าต่าง
+              {tr('ปิดหน้าต่าง', 'Close', '닫기')}
             </button>
           </div>
         </div>

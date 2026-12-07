@@ -10,12 +10,18 @@ import {
 import { SystemSettings, User } from '../types';
 import { storageService } from '../services/storageService';
 import { MonitorCalculationKnowledgePanel } from '../components/settings/MonitorCalculationKnowledgePanel';
+import { useLanguage } from '../i18n';
 
 interface SystemSettingsViewProps {
   onNavigate?: (route: string) => void;
 }
 
 export const SystemSettingsView: React.FC<SystemSettingsViewProps> = () => {
+  const { language } = useLanguage();
+  const isTH = language === 'TH';
+  const isKO = language === 'KO';
+  const tr = (th: string, en: string, ko: string) => (isTH ? th : isKO ? ko : en);
+
   const [settings, setSettings] = useState<SystemSettings>(storageService.getSettings());
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [activeSubTab, setActiveSubTab] = useState<'THRESHOLDS' | 'CALCULATION_GUIDE'>('THRESHOLDS');
@@ -26,15 +32,32 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = () => {
     if (settings.stageDisplayMode) {
       localStorage.setItem('findie_tv_layout_mode', settings.stageDisplayMode);
     }
-    setSuccessMsg('บันทึกการตั้งค่าเกณฑ์และรูปแบบระบบเรียบร้อยแล้ว!');
+    setSuccessMsg(
+      tr(
+        'บันทึกการตั้งค่าเกณฑ์และรูปแบบระบบเรียบร้อยแล้ว!',
+        'System thresholds and display settings saved successfully!',
+        '임계값 및 화면 설정이 성공적으로 저장되었습니다!'
+      )
+    );
     setTimeout(() => setSuccessMsg(null), 4000);
   };
 
   const handleResetSeed = () => {
-    if (window.confirm('คุณแน่ใจหรือไม่ว่าต้องการรีเซ็ตข้อมูลทั้งหมดกลับเป็นค่าเริ่มต้นจากไฟล์ Excel (31.01.2025)? ข้อมูลการแก้ไขและการป้อนสโตรกล่าสุดจะถูกกู้คืนเป็นค่าเริ่มต้นของโรงงาน')) {
+    const confirmMsg = tr(
+      'คุณแน่ใจหรือไม่ว่าต้องการรีเซ็ตข้อมูลทั้งหมดกลับเป็นค่าเริ่มต้นจากไฟล์ Excel (31.01.2025)? ข้อมูลการแก้ไขและการป้อนสโตรกล่าสุดจะถูกกู้คืนเป็นค่าเริ่มต้นของโรงงาน',
+      'Are you sure you want to reset all data back to the initial Excel seed (31.01.2025)? Recent edits and stroke entries will be restored to factory defaults.',
+      '모든 데이터를 초기 Excel 기준 데이터(31.01.2025)로 초기화하시겠습니까? 최근 수정 내역과 타수 입력 데이터가 공장 초기값으로 복원됩니다.'
+    );
+    if (window.confirm(confirmMsg)) {
       storageService.resetToSeedData();
       setSettings(storageService.getSettings());
-      setSuccessMsg('รีเซ็ตข้อมูลระบบกลับสู่ชุดข้อมูล Excel (31.01.2025) สำเร็จแล้ว!');
+      setSuccessMsg(
+        tr(
+          'รีเซ็ตข้อมูลระบบกลับสู่ชุดข้อมูล Excel (31.01.2025) สำเร็จแล้ว!',
+          'System data restored to initial Excel seed (31.01.2025) successfully!',
+          '시스템 데이터가 초기 Excel 기준 데이터(31.01.2025)로 복원되었습니다!'
+        )
+      );
       setTimeout(() => setSuccessMsg(null), 4000);
     }
   };
@@ -46,10 +69,20 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = () => {
         <div>
           <h2 className="text-xl font-bold text-white tracking-tight flex items-center gap-2.5">
             <SlidersHorizontal className="w-5 h-5 text-cyan-400" />
-            <span>ตั้งค่าระบบและเกณฑ์แจ้งเตือน (System Settings & Thresholds)</span>
+            <span>
+              {tr(
+                'ตั้งค่าระบบและเกณฑ์แจ้งเตือน (System Settings & Thresholds)',
+                'System Settings & Thresholds',
+                '시스템 설정 및 경고 임계값 (System Settings & Thresholds)'
+              )}
+            </span>
           </h2>
-          <p className="text-sm text-slate-400 mt-1 font-thai">
-            กำหนดค่าเกณฑ์แจ้งเตือนอายุแม่พิมพ์ (Life Thresholds) โหมดการแสดงผลหน้าจอ TV และกู้คืนชุดข้อมูลระบบ
+          <p className="text-sm text-slate-400 mt-1 font-sans">
+            {tr(
+              'กำหนดค่าเกณฑ์แจ้งเตือนอายุแม่พิมพ์ (Life Thresholds) โหมดการแสดงผลหน้าจอ TV และกู้คืนชุดข้อมูลระบบ',
+              'Configure die life alert thresholds, TV dashboard display density, and system seed data recovery.',
+              '금형 수명 경고 임계값(Life Thresholds), TV 대시보드 표시 모드 및 시스템 초기 데이터 복원을 설정합니다.'
+            )}
           </p>
         </div>
 
@@ -59,7 +92,7 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = () => {
           className="liquid-pill flex items-center gap-2 px-5 py-2.5 bg-rose-950/60 hover:bg-rose-900/80 text-rose-300 border border-rose-500/40 font-bold rounded-full text-xs transition-all shadow font-mono cursor-pointer active:scale-95 shrink-0"
         >
           <RotateCcw className="w-4 h-4" />
-          <span>RESET TO SEED DATA</span>
+          <span>{tr('RESET TO SEED DATA', 'RESET TO SEED DATA', '초기 데이터 복원 (RESET)')}</span>
         </button>
       </div>
 
@@ -82,7 +115,9 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = () => {
           }`}
         >
           <SlidersHorizontal className="w-4 h-4" />
-          <span>ตั้งค่าเกณฑ์และหน้าจอ</span>
+          <span>
+            {tr('ตั้งค่าเกณฑ์และหน้าจอ', 'Thresholds & Display Settings', '임계값 및 화면 설정')}
+          </span>
         </button>
 
         <button
@@ -95,7 +130,9 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = () => {
           }`}
         >
           <BookOpen className="w-4 h-4" />
-          <span>คลังความรู้หลักการคำนวณ Monitor</span>
+          <span>
+            {tr('คลังความรู้หลักการคำนวณ Monitor', 'Monitor Calculation Logic & Formula', '모니터링 계산 로직 및 공식')}
+          </span>
         </button>
       </div>
 
@@ -106,7 +143,13 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = () => {
       <div className="liquid-glass-card border border-white/10 rounded-3xl p-5 sm:p-6 space-y-5 shadow-xl">
             <h3 className="font-bold text-slate-100 border-b border-white/10 pb-3 flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-cyan-400 inline-block shadow-[0_0_8px_rgba(6,182,212,0.8)]"></span>
-              <span>Life Percentage Thresholds (เกณฑ์ขีดจำกัดการแจ้งเตือนช็อตสะสม)</span>
+              <span>
+                {tr(
+                  'Life Percentage Thresholds (เกณฑ์ขีดจำกัดการแจ้งเตือนช็อตสะสม)',
+                  'Life Percentage Thresholds (Cumulative Shot Alert Limits)',
+                  'Life Percentage Thresholds (누적 타수 경고 임계값 기준)'
+                )}
+              </span>
             </h3>
 
             <form onSubmit={handleSave} className="space-y-5 text-xs font-mono">
@@ -123,7 +166,13 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = () => {
                     onChange={e => setSettings({ ...settings, warningThresholdPercent: parseInt(e.target.value, 10) || 70 })}
                     className="liquid-input w-full rounded-xl px-3 py-2 text-yellow-300 font-bold text-lg"
                   />
-                  <div className="text-[10px] text-slate-400 font-thai">เตือนเริ่มต้น: ค่ามาตรฐาน 70% (เน้นแถบสีเหลือง)</div>
+                  <div className="text-[10px] text-slate-400 font-sans">
+                    {tr(
+                      'เตือนเริ่มต้น: ค่ามาตรฐาน 70% (เน้นแถบสีเหลือง)',
+                      'Initial watch alert: Standard 70% (Yellow highlight)',
+                      '초기 주의 경고: 기본값 70% (노란색 표시)'
+                    )}
+                  </div>
                 </div>
 
                 <div className="bg-black/40 p-4 rounded-2xl border border-amber-500/30 space-y-1.5">
@@ -138,7 +187,13 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = () => {
                     onChange={e => setSettings({ ...settings, prepareThresholdPercent: parseInt(e.target.value, 10) || 85 })}
                     className="liquid-input w-full rounded-xl px-3 py-2 text-amber-400 font-bold text-lg"
                   />
-                  <div className="text-[10px] text-slate-400 font-thai">เตรียมอะไหล่: ค่ามาตรฐาน 85% (เน้นแถบสีส้ม)</div>
+                  <div className="text-[10px] text-slate-400 font-sans">
+                    {tr(
+                      'เตรียมอะไหล่: ค่ามาตรฐาน 85% (เน้นแถบสีส้ม)',
+                      'Prepare spare parts: Standard 85% (Amber highlight)',
+                      '예비 부품 준비: 기본값 85% (주황색 표시)'
+                    )}
+                  </div>
                 </div>
 
                 <div className="bg-black/40 p-4 rounded-2xl border border-rose-500/30 space-y-1.5">
@@ -153,17 +208,31 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = () => {
                     onChange={e => setSettings({ ...settings, criticalThresholdPercent: parseInt(e.target.value, 10) || 95 })}
                     className="liquid-input w-full rounded-xl px-3 py-2 text-rose-400 font-bold text-lg"
                   />
-                  <div className="text-[10px] text-slate-400 font-thai">วิกฤต/ต้องเจียร: ค่ามาตรฐาน 95% (แจ้งเตือนแดง+เสียง)</div>
+                  <div className="text-[10px] text-slate-400 font-sans">
+                    {tr(
+                      'วิกฤต/ต้องเจียร: ค่ามาตรฐาน 95% (แจ้งเตือนแดง+เสียง)',
+                      'Critical / Regrind required: Standard 95% (Red alert + sound)',
+                      '위험 / 연마 필요: 기본값 95% (빨간색 경고 + 알림음)'
+                    )}
+                  </div>
                 </div>
               </div>
 
               {/* Stage Layout Mode Setting */}
               <div className="bg-black/30 p-4 rounded-2xl border border-white/10 space-y-2.5">
                 <label className="block text-cyan-300 font-bold text-sm">
-                  Default Stage Monitor Display Mode (โหมดการแสดงผลของ Stage บนหน้าจอ)
+                  {tr(
+                    'Default Stage Monitor Display Mode (โหมดการแสดงผลของ Stage บนหน้าจอ)',
+                    'Default Stage Monitor Display Mode',
+                    '기본 스테이지 모니터 표시 모드 (Default Stage Monitor Display Mode)'
+                  )}
                 </label>
-                <p className="text-xs text-slate-400 font-thai">
-                  เลือกระดับความหนาแน่นในการแสดงผลแถวข้อมูลแม่พิมพ์บนหน้าจอ TV Dashboard
+                <p className="text-xs text-slate-400 font-sans">
+                  {tr(
+                    'เลือกระดับความหนาแน่นในการแสดงผลแถวข้อมูลแม่พิมพ์บนหน้าจอ TV Dashboard',
+                    'Choose row display density for die tooling status on the TV Dashboard.',
+                    'TV 대시보드에 표시되는 금형 스테이지 행의 밀도를 선택하세요.'
+                  )}
                 </p>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                   <label className={`flex items-start gap-3 p-3.5 rounded-2xl border cursor-pointer transition-all ${
@@ -180,9 +249,15 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = () => {
                       className="mt-0.5 text-cyan-500 focus:ring-cyan-500"
                     />
                     <div>
-                      <div className="font-bold text-xs text-white">Detailed Mode (มาตรฐาน)</div>
-                      <div className="text-[11px] text-slate-400 font-thai mt-0.5">
-                        ตัวเลขขนาดใหญ่พิเศษ เหมาะสำหรับหน้าจอ TV ขนาดใหญ่ 55"+ และมองจากระยะไกล
+                      <div className="font-bold text-xs text-white">
+                        {tr('Detailed Mode (มาตรฐาน)', 'Detailed Mode (Standard)', 'Detailed Mode (대형 TV 표준)')}
+                      </div>
+                      <div className="text-[11px] text-slate-400 font-sans mt-0.5">
+                        {tr(
+                          'ตัวเลขขนาดใหญ่พิเศษ เหมาะสำหรับหน้าจอ TV ขนาดใหญ่ 55"+ และมองจากระยะไกล',
+                          'Extra-large numerals optimized for 55"+ factory TV screens and long-distance viewing.',
+                          '55인치 이상 대형 TV 및 원거리 식별에 최적화된 대형 숫자 표시 모드입니다.'
+                        )}
                       </div>
                     </div>
                   </label>
@@ -201,9 +276,15 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = () => {
                       className="mt-0.5 text-cyan-500 focus:ring-cyan-500"
                     />
                     <div>
-                      <div className="font-bold text-xs text-white">Compact Mode (กะทัดรัด)</div>
-                      <div className="text-[11px] text-slate-400 font-thai mt-0.5">
-                        ปรับลดความสูงแถวและขนาดตัวอักษร พอดีกับหน้าจอแล็ปท็อป/แท็บเล็ต เห็นครบทุก Stage
+                      <div className="font-bold text-xs text-white">
+                        {tr('Compact Mode (กะทัดรัด)', 'Compact Mode', 'Compact Mode (고밀도 컴팩트)')}
+                      </div>
+                      <div className="text-[11px] text-slate-400 font-sans mt-0.5">
+                        {tr(
+                          'ปรับลดความสูงแถวและขนาดตัวอักษร พอดีกับหน้าจอแล็ปท็อป/แท็บเล็ต เห็นครบทุก Stage',
+                          'Reduced row height and font size to fit laptops/tablets and show all stages at once.',
+                          '노트북/태블릿 화면에 맞게 행 높이와 글꼴 크기를 줄여 모든 스테이지를 한눈에 표시합니다.'
+                        )}
                       </div>
                     </div>
                   </label>
@@ -214,7 +295,11 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = () => {
                 type="submit"
                 className="liquid-pill w-full py-3.5 bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white font-bold rounded-full text-xs transition-all shadow-[0_0_20px_rgba(6,182,212,0.3)] cursor-pointer active:scale-98 border-none"
               >
-                บันทึกค่าการตั้งค่าระบบ (SAVE SYSTEM CONFIGURATION)
+                {tr(
+                  'บันทึกค่าการตั้งค่าระบบ (SAVE SYSTEM CONFIGURATION)',
+                  'SAVE SYSTEM CONFIGURATION',
+                  '시스템 설정 저장 (SAVE SYSTEM CONFIGURATION)'
+                )}
               </button>
             </form>
       </div>
@@ -224,6 +309,11 @@ export const SystemSettingsView: React.FC<SystemSettingsViewProps> = () => {
 };
 
 export const LoginView: React.FC<{ onLoginSuccess: (user: User) => void }> = ({ onLoginSuccess }) => {
+  const { language } = useLanguage();
+  const isTH = language === 'TH';
+  const isKO = language === 'KO';
+  const tr = (th: string, en: string, ko: string) => (isTH ? th : isKO ? ko : en);
+
   const users = storageService.getUsers();
   const defaultUser = users[0] || storageService.getCurrentUser();
   const [selectedUser, setSelectedUser] = useState<User>(defaultUser);
@@ -246,17 +336,25 @@ export const LoginView: React.FC<{ onLoginSuccess: (user: User) => void }> = ({ 
             <Lock className="w-6 h-6" />
           </div>
           <h2 className="text-xl font-bold text-white tracking-tight">
-            Factory System Sign-in
+            {tr('เข้าสู่ระบบโรงงาน', 'Factory System Sign-in', '공장 시스템 로그인')}
           </h2>
-          <p className="text-xs text-slate-400 font-thai">
-            เข้าสู่ระบบควบคุมช็อตแม่พิมพ์ Fin Press & Fin Die
+          <p className="text-xs text-slate-400 font-sans">
+            {tr(
+              'เข้าสู่ระบบควบคุมช็อตแม่พิมพ์ Fin Press & Fin Die',
+              'Sign in to Fin Press & Fin Die Shot Control System',
+              'Fin Press & Fin Die 타수 관리 시스템 로그인'
+            )}
           </p>
         </div>
 
         <form onSubmit={handleLogin} className="space-y-4">
           <div>
             <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-2 font-mono">
-              Select Operator / Role (เลือกรหัสพนักงาน)
+              {tr(
+                'เลือกรหัสพนักงาน (Select Operator / Role)',
+                'Select Operator / Role',
+                '작업자 / 권한 선택 (Select Operator)'
+              )}
             </label>
             <div className="space-y-2">
               {users.map(u => (
@@ -271,7 +369,7 @@ export const LoginView: React.FC<{ onLoginSuccess: (user: User) => void }> = ({ 
                 >
                   <div>
                     <div className="font-bold text-slate-100">{u.name}</div>
-                    <div className="text-[11px] text-slate-400 font-thai">{u.nameTh}</div>
+                    <div className="text-[11px] text-slate-400 font-sans">{u.nameTh}</div>
                     <div className="text-[10px] text-slate-500">{u.department} • ID: {u.employeeId}</div>
                   </div>
                   <span className="px-2.5 py-1 rounded-full bg-white/[0.08] text-cyan-300 border border-white/10 font-bold text-[11px]">
@@ -287,7 +385,13 @@ export const LoginView: React.FC<{ onLoginSuccess: (user: User) => void }> = ({ 
             className="liquid-pill w-full py-3.5 bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white font-bold rounded-full text-sm transition-all shadow-[0_0_20px_rgba(6,182,212,0.35)] flex items-center justify-center gap-2 cursor-pointer active:scale-98 border-none"
           >
             <UserCheck className="w-4 h-4" />
-            <span>ENTER APPLICATION AS {(activeUser?.name || 'USER').toUpperCase()}</span>
+            <span>
+              {tr(
+                `เข้าใช้งานในชื่อ ${(activeUser?.name || 'USER').toUpperCase()}`,
+                `ENTER APPLICATION AS ${(activeUser?.name || 'USER').toUpperCase()}`,
+                `${(activeUser?.name || 'USER').toUpperCase()} 계정으로 입장`
+              )}
+            </span>
           </button>
         </form>
       </div>
